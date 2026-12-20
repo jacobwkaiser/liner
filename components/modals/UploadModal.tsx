@@ -1,0 +1,346 @@
+'use client';
+
+import { AlertCircle, Check, FileAudio, Loader2, Music2, Upload, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { analyzeAudio } from '@/lib/audio';
+import { apiUpload, errorMessage } from '@/lib/client';
+import {
+  ACCEPTED_AUDIO,
+  MAX_UPLOAD_BYTES,
+  cn,
+  formatBytes,
+  formatDuration,
+  isAudioFile,
+  titleFromFilename,
+} from '@/lib/format';
+import type { LibraryData } from '@/lib/types';
+import { Modal } from '../Modal';
+
+type UploadItem = {
+  id: string;
+  file: File;
+  title: string;
+  status: 'analyzing' | 'ready' | 'error';
+  duration: number;
+  peaks: number[];
+  error?: string;
+};
+
+type UploadModalProps = {
+  data: LibraryData;
+  initialFiles?: File[];
+  projectId?: string | null;
+  folderId?: string | null;
+  onClose: () => void;
+  onComplete: (next: LibraryData, message: string) => void;
+};
+
+export function UploadModal({
+  data,
+  initialFiles,
+  projectId: initialProjectId,
+  folderId: initialFolderId,
+  onClose,
+  onComplete,
+}: UploadModalProps) {
+  const activeProjects = data.projects.filter((p) => !p.deletedAt);
+  const initialProject = activeProjects.find((p) => p.id === initialProjectId) ?? null;
+  const [projectId, setProjectId] = useState(initialProject ? initialProject.id : '');
+  const [folderId, setFolderId] = useState(initialFolderId ?? initialProject?.folderId ?? '');
+  const [items, setItems] = useState<UploadItem[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const counterRef = useRef(0);
+
+  const addFiles = useCallback((incoming: File[]) => {
+    const rejected: string[] = [];
+    const accepted: UploadItem[] = [];
+    incoming.forEach((file) => {
+      if (!isAudioFile(file)) {
+        rejected.push(file.name);
+        return;
+      }
+      if (file.size > MAX_UPLOAD_BYTES) {
+        rejected.push(`${file.name} (over 150 MB)`);
+        return;
+      }
+      counterRef.current += 1;
+      accepted.push({
+        id: `u_${Date.now()}_${counterRef.current}`,
+        file,
+        title: titleFromFilename(file.name),
+        status: 'analyzing',
+        duration: 0,
+        peaks: [],
+      });
+    });
+    if (rejected.length) {
+      setNotice(`Skipped ${rejected.join(', ')}. Use an audio file up to 150 MB.`);
+    } else {
+      setNotice(null);
+    }
+    if (!accepted.length) return;
+    setItems((prev) => [...prev, ...accepted]);
+    accepted.forEach((item) => {
+      analyzeAudio(item.file)
+        .then((analysis) => {
+          setItems((prev) =>
+            prev.map((x) =>
+              x.id === item.id
+                ? { ...x, status: 'ready' as const, duration: analysis.duration, peaks: analysis.peaks, error: undefined }
+                : x,
+            ),
+          );
+        })
+        .catch((err) => {
+          setItems((prev) =>
+            prev.map((x) =>
+              x.id === item.id ? { ...x, status: 'error' as const, error: errorMessage(err) } : x,
+            ),
+          );
+        });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (initialFiles && initialFiles.length) addFiles(initialFiles);
+    // Only process initial dropped files on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOver(false);
+    const dropped = Array.from(e.dataTransfer.files ?? []);
+    if (dropped.length) addFiles(dropped);
+  };
+
+  const removeItem = (id: string) => setItems((prev) => prev.filter((x) => x.id !== id));
+
+  const analyzing = items.some((i) => i.status === 'analyzing');
+  const allReady = items.length > 0 && items.every((i) => i.status === 'ready');
+  const totalBytes = items.reduce((sum, i) => sum + i.file.size, 0);
+  const canUpload = allReady && !uploading;
+
+  const handleProjectChange = (value: string) => {
+    setProjectId(value);
+    const project = activeProjects.find((p) => p.id === value);
+    if (project) setFolderId(project.folderId ?? '');
+  };
+
+  const handleUpload = async () => {
+    if (!canUpload) return;
+    const form = new FormData();
+    items.forEach((item) => form.append('files', item.file, item.file.name));
+    form.append(
+      'meta',
+      JSON.stringify(
+        items.map((item) => ({
+          title: item.title.trim() || titleFromFilename(item.file.name),
+          duration: item.duration,
+          peaks: item.peaks,
+        })),
+      ),
+    );
+    form.append('projectId', projectId);
+    form.append('folderId', folderId);
+    setUploading(true);
+    setProgress(0);
+    setError(null);
+    try {
+      const next = await apiUpload(form, (pct) => setProgress(pct));
+      const project = activeProjects.find((p) => p.id === projectId);
+      const firstTitle = items[0].title.trim() || titleFromFilename(items[0].file.name);
+      const message =
+        items.length === 1
+          ? `“${firstTitle}” was added to ${project ? project.title : 'your library'}`
+          : `${items.length} tracks were added to ${project ? project.title : 'your library'}`;
+      onComplete(next, message);
+    } catch (err) {
+      setError(errorMessage(err));
+      setUploading(false);
+    }
+  };
+
+  return (
+    <Modal
+      eyebrow="[ add to your studio ]"
+      title="Upload music"
+      description="Drop in demos, masters, or rough voice memos. Everything stays private until you share it."
+      onClose={onClose}
+      size="lg"
+      footer={
+        <>
+          <span className="modal-foot-note">
+            {items.length > 0
+              ? `${items.length} ${items.length === 1 ? 'file' : 'files'} · ${formatBytes(totalBytes)}`
+              : 'Audio only · up to 150 MB each'}
+          </span>
+          <div className="modal-foot-actions">
+            <button type="button" className="btn btn-ghost" onClick={onClose} disabled={uploading}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn-primary" onClick={handleUpload} disabled={!canUpload}>
+              {uploading ? (
+                <>
+                  <Loader2 size={16} className="spin" /> Uploading {progress}%
+                </>
+              ) : items.length > 1 ? (
+                <>
+                  <Upload size={16} /> Upload {items.length} tracks
+                </>
+              ) : (
+                <>
+                  <Upload size={16} /> Upload track
+                </>
+              )}
+            </button>
+          </div>
+        </>
+      }
+    >
+      <div
+        className={cn('upload-dropzone', dragOver && 'is-dragover')}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={handleDrop}
+        onClick={() => inputRef.current?.click()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            inputRef.current?.click();
+          }
+        }}
+        role="button"
+        tabIndex={0}
+        aria-label="Add audio files"
+      >
+        <span className="upload-drop-icon">
+          <Upload size={22} />
+        </span>
+        <strong>Drop audio files here</strong>
+        <span>
+          or <u>browse your files</u> · MP3, WAV, M4A, FLAC, OGG, WebM
+        </span>
+        <input
+          ref={inputRef}
+          type="file"
+          accept={ACCEPTED_AUDIO}
+          multiple
+          className="sr-only"
+          onChange={(e) => {
+            const picked = Array.from(e.target.files ?? []);
+            if (picked.length) addFiles(picked);
+            e.target.value = '';
+          }}
+        />
+      </div>
+
+      {notice ? (
+        <div className="inline-notice">
+          <AlertCircle size={15} />
+          <span>{notice}</span>
+        </div>
+      ) : null}
+
+      {items.length > 0 && (
+        <div className="upload-list">
+          <div className="upload-list-head">
+            <span className="eyebrow">[ ready to upload ]</span>
+            {analyzing ? <span className="muted">Reading waveforms…</span> : <span className="muted">Titles are editable</span>}
+          </div>
+          {items.map((item) => (
+            <div className="upload-item" key={item.id}>
+              <span className="upload-item-icon">
+                <FileAudio size={18} />
+              </span>
+              <div className="upload-item-main">
+                <input
+                  className="upload-title-input"
+                  value={item.title}
+                  onChange={(e) => setItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, title: e.target.value } : x)))}
+                  aria-label="Track title"
+                  disabled={uploading}
+                />
+                <div className="upload-item-meta">
+                  {item.status === 'analyzing' && (
+                    <span>
+                      <Loader2 size={12} className="spin" /> Reading audio…
+                    </span>
+                  )}
+                  {item.status === 'ready' && (
+                    <span className="upload-ready">
+                      <Check size={12} /> {formatDuration(item.duration)} · {formatBytes(item.file.size)}
+                    </span>
+                  )}
+                  {item.status === 'error' && <span className="upload-failed">{item.error || 'Could not read file'}</span>}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="icon-btn sm"
+                onClick={() => removeItem(item.id)}
+                disabled={uploading}
+                aria-label={`Remove ${item.title}`}
+              >
+                <X size={16} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {uploading && (
+        <div className="upload-progress" aria-label={`Upload ${progress}% complete`}>
+          <div className="upload-progress-bar">
+            <i style={{ width: `${progress}%` }} />
+          </div>
+          <span>{progress}%</span>
+        </div>
+      )}
+
+      {error ? (
+        <div className="form-error" role="alert">
+          <AlertCircle size={15} /> {error}
+        </div>
+      ) : null}
+
+      <div className="form-grid two">
+        <label className="field">
+          <span className="field-label">Add to project</span>
+          <select value={projectId} onChange={(e) => handleProjectChange(e.target.value)} disabled={uploading}>
+            <option value="">No project — keep as a single</option>
+            {activeProjects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span className="field-label">Folder</span>
+          <select value={folderId} onChange={(e) => setFolderId(e.target.value)} disabled={uploading}>
+            <option value="">No folder</option>
+            {data.folders.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <p className="upload-privacy-note">
+        <Music2 size={14} /> Waveforms are read on your device before upload. Your files are stored privately in your studio.
+      </p>
+    </Modal>
+  );
+}
