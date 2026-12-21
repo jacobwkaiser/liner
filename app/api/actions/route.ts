@@ -186,7 +186,7 @@ export async function POST(request: Request) {
           id: newId('p'),
           title,
           description: cleanString(body.description, 400),
-          artwork: typeof body.artwork === 'string' && body.artwork ? body.artwork : '/covers/neon-hours.jpg',
+          artwork: typeof body.artwork === 'string' && body.artwork ? body.artwork : '/covers/red-gate.jpg',
           folderId,
           trackIds: [],
           tags: Array.isArray(body.tags)

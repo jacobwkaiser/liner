@@ -4,10 +4,12 @@ import { AlertCircle, Loader2, RefreshCw, Upload, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiAction, apiLibrary, errorMessage } from '@/lib/client';
 import { copyToClipboard } from '@/lib/clipboard';
+import { FRIEND_TRACKS } from '@/lib/friends';
 import { cn, tracksForProject } from '@/lib/format';
 import type { Folder, LibraryData, SharePublic, Track } from '@/lib/types';
 import { useAudioPlayer } from '@/lib/useAudioPlayer';
 import type { ToastTone, View } from '@/lib/views';
+import { Logo } from './Logo';
 import { Modal } from './Modal';
 import { Player } from './Player';
 import { Sidebar } from './Sidebar';
@@ -21,14 +23,13 @@ import { ShareModal } from './modals/ShareModal';
 import { UploadModal } from './modals/UploadModal';
 import { ActivityView } from './views/ActivityView';
 import { HomeView } from './views/HomeView';
+import { StageView } from './views/StageView';
 import { LibraryView } from './views/LibraryView';
 import { ProjectDetail } from './views/ProjectDetail';
-import { ProjectsView } from './views/ProjectsView';
 import { SharesView } from './views/SharesView';
 import { TrashView } from './views/TrashView';
 
 type ConfirmState = {
-  eyebrow: string;
   title: string;
   message: string;
   confirmLabel: string;
@@ -42,7 +43,7 @@ export default function Workspace() {
   const [data, setData] = useState<LibraryData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [view, setView] = useState<View>('home');
+  const [view, setView] = useState<View>('stage');
   const [projectId, setProjectId] = useState<string | null>(null);
   const [folderFilter, setFolderFilter] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -89,7 +90,8 @@ export default function Workspace() {
     void load();
   }, [load]);
 
-  const tracks = useMemo(() => data?.tracks ?? [], [data]);
+  // friends' demo tracks are playable too, so tapping one in the galaxy just plays it
+  const tracks = useMemo(() => [...(data?.tracks ?? []), ...FRIEND_TRACKS], [data]);
   const player = useAudioPlayer(tracks);
 
   const runAction = useCallback(
@@ -170,7 +172,6 @@ export default function Workspace() {
   const requestDeleteShare = useCallback(
     (share: SharePublic) => {
       setConfirm({
-        eyebrow: '[ delete link ]',
         title: 'Delete this share link?',
         message: 'Anyone who opens the link will see that it is no longer available. The music stays safe in your library.',
         confirmLabel: 'Delete link',
@@ -189,7 +190,6 @@ export default function Workspace() {
       const track = data.tracks.find((t) => t.id === trackId && !t.deletedAt);
       if (!track) return;
       setConfirm({
-        eyebrow: '[ move to trash ]',
         title: `Move “${track.title}” to Trash?`,
         message: 'It will leave your library and any share links. You can restore it from Trash whenever you like.',
         confirmLabel: 'Move to Trash',
@@ -206,7 +206,6 @@ export default function Workspace() {
   const requestPurgeTrack = useCallback(
     (track: Track) => {
       setConfirm({
-        eyebrow: '[ delete forever ]',
         title: `Delete “${track.title}” forever?`,
         message: 'This removes the track and every saved version for good. It cannot be undone.',
         confirmLabel: 'Delete forever',
@@ -225,7 +224,6 @@ export default function Workspace() {
       const project = data.projects.find((p) => p.id === id && !p.deletedAt);
       if (!project) return;
       setConfirm({
-        eyebrow: '[ delete project ]',
         title: `Delete “${project.title}”?`,
         message: 'The project is removed for good. Its tracks stay in your library as singles, and its share link stops working.',
         confirmLabel: 'Delete project',
@@ -245,7 +243,6 @@ export default function Workspace() {
   const requestDeleteFolder = useCallback(
     (folder: Folder) => {
       setConfirm({
-        eyebrow: '[ delete folder ]',
         title: `Delete folder “${folder.name}”?`,
         message: 'Projects inside will stay in your library, just without a folder.',
         confirmLabel: 'Delete folder',
@@ -261,7 +258,6 @@ export default function Workspace() {
 
   const requestResetDemo = useCallback(() => {
     setConfirm({
-      eyebrow: '[ reset library ]',
       title: 'Reset the demo library?',
       message: 'This restores the original demo tracks, projects, notes, and share links. Anything you added or changed will be removed.',
       confirmLabel: 'Reset library',
@@ -330,6 +326,8 @@ export default function Workspace() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        // The home screen has its own small search; don't open the old palette on top of it.
+        if (document.querySelector('.stage')) return;
         e.preventDefault();
         setSearchOpen(true);
         return;
@@ -403,13 +401,7 @@ export default function Workspace() {
     return (
       <div className="boot-screen">
         <div className="boot-mark">
-          <span className="logo-mark" aria-hidden="true">
-            <i style={{ height: '38%' }} />
-            <i style={{ height: '72%' }} />
-            <i style={{ height: '52%' }} />
-            <i style={{ height: '88%' }} />
-            <b />
-          </span>
+          <Logo />
         </div>
         <p className="eyebrow">[ opening your studio ]</p>
         <Loader2 size={20} className="spin" />
@@ -440,11 +432,11 @@ export default function Workspace() {
 
   let sectionLabel = 'Home';
   if (view === 'library') sectionLabel = 'Library';
-  else if (view === 'projects') sectionLabel = activeFolder ? activeFolder.name : folderFilter === 'none' ? 'Unfiled' : 'Projects';
+  else if (view === 'projects') sectionLabel = 'Library';
   else if (view === 'project') sectionLabel = activeProject?.title ?? 'Project';
   else if (view === 'activity') sectionLabel = 'Activity';
   else if (view === 'starred') sectionLabel = 'Starred';
-  else if (view === 'shares') sectionLabel = 'Share links';
+  else if (view === 'shares') sectionLabel = 'Shared';
   else if (view === 'trash') sectionLabel = 'Trash';
 
   const openNewProject = (defaultFolderId?: string | null) => {
@@ -457,8 +449,39 @@ export default function Workspace() {
     if (projectTracks[0]) player.playTrack(projectTracks[0].id, projectTracks.map((t) => t.id));
   };
 
+  const libraryNode = (
+    <LibraryView
+        mode={view === 'starred' ? 'starred' : 'library'}
+        data={data}
+        player={player}
+        onPlayTrack={handlePlayTrack}
+        onToggleFavorite={toggleFavorite}
+        onOpenTrack={openTrack}
+        onShareTrack={shareTrack}
+        onUpload={() => setUploadModal({ key: Date.now() })}
+        onRecord={() => setRecordModal({})}
+        onGoLibrary={() => navigate('library')}
+        onOpenProject={openProject}
+        onPlayProject={(pid, list) => playProject(pid, list)}
+        onShareProject={shareProject}
+        onEditProject={(pid) => setProjectModal({ projectId: pid })}
+        onNewProject={() => openNewProject(null)}
+      />
+  );
+
   let viewNode: React.ReactNode;
-  if (view === 'home') {
+  if (view === 'stage') {
+    viewNode = (
+      <StageView
+        data={data}
+        currentId={player.currentId}
+        isPlaying={player.isPlaying}
+        onAddTrack={() => setUploadModal({ key: Date.now() })}
+        onOpenTrack={openTrack}
+        onPlayTrack={handlePlayTrack}
+      />
+    );
+  } else if (view === 'home') {
     viewNode = (
       <HomeView
         data={data}
@@ -475,38 +498,8 @@ export default function Workspace() {
         onRecord={() => setRecordModal({})}
       />
     );
-  } else if (view === 'library' || view === 'starred') {
-    viewNode = (
-      <LibraryView
-        mode={view === 'starred' ? 'starred' : 'library'}
-        data={data}
-        player={player}
-        onPlayTrack={handlePlayTrack}
-        onToggleFavorite={toggleFavorite}
-        onOpenTrack={openTrack}
-        onShareTrack={shareTrack}
-        onUpload={() => setUploadModal({ key: Date.now() })}
-        onRecord={() => setRecordModal({})}
-        onGoLibrary={() => navigate('library')}
-      />
-    );
-  } else if (view === 'projects') {
-    viewNode = (
-      <ProjectsView
-        data={data}
-        folderFilter={folderFilter}
-        folder={activeFolder}
-        onSelectFolder={(fid) => setFolderFilter(fid)}
-        onOpenProject={openProject}
-        onPlayProject={(pid, list) => playProject(pid, list)}
-        onShareProject={shareProject}
-        onEditProject={(pid) => setProjectModal({ projectId: pid })}
-        onNewProject={(fid) => openNewProject(fid)}
-        onNewFolder={() => setFolderModal({})}
-        onEditFolder={(folder) => setFolderModal({ folderId: folder.id })}
-        onDeleteFolder={requestDeleteFolder}
-      />
-    );
+  } else if (view === 'library' || view === 'starred' || view === 'projects') {
+    viewNode = libraryNode;
   } else if (view === 'project' && activeProject) {
     viewNode = (
       <ProjectDetail
@@ -573,40 +566,26 @@ export default function Workspace() {
       />
     );
   } else {
-    viewNode = (
-      <ProjectsView
-        data={data}
-        folderFilter={folderFilter}
-        folder={activeFolder}
-        onSelectFolder={(fid) => setFolderFilter(fid)}
-        onOpenProject={openProject}
-        onPlayProject={(pid, list) => playProject(pid, list)}
-        onShareProject={shareProject}
-        onEditProject={(pid) => setProjectModal({ projectId: pid })}
-        onNewProject={(fid) => openNewProject(fid)}
-        onNewFolder={() => setFolderModal({})}
-        onEditFolder={(folder) => setFolderModal({ folderId: folder.id })}
-        onDeleteFolder={requestDeleteFolder}
-      />
-    );
+    viewNode = libraryNode;
   }
 
   return (
     <div className="app-shell">
-      <Sidebar
+      {view !== 'stage' && <Sidebar
         data={data}
         view={view}
         folderFilter={folderFilter}
         open={mobileNavOpen}
         onNavigate={navigate}
+        onOpenProject={openProject}
         onOpenFolder={openFolder}
         onNewFolder={() => setFolderModal({})}
         onUpload={() => setUploadModal({ key: Date.now(), projectId: view === 'project' ? projectId : null })}
         onOpenShareLinks={() => navigate('shares')}
         onResetDemo={requestResetDemo}
         onClose={() => setMobileNavOpen(false)}
-      />
-      {mobileNavOpen && (
+      />}
+      {mobileNavOpen && view !== 'stage' && (
         <button
           type="button"
           className="sidebar-scrim"
@@ -615,7 +594,9 @@ export default function Workspace() {
         />
       )}
 
-      <div className="app-main">
+      {view === 'stage' && viewNode}
+
+      {view !== 'stage' && <div className="app-main">
         <Topbar
           sectionLabel={sectionLabel}
           unreadCount={unreadCount}
@@ -633,7 +614,7 @@ export default function Workspace() {
             {viewNode}
           </div>
         </main>
-      </div>
+      </div>}
 
       <Player
         player={player}
@@ -743,7 +724,6 @@ export default function Workspace() {
 
       {confirm && (
         <Modal
-          eyebrow={confirm.eyebrow}
           title={confirm.title}
           onClose={() => {
             if (!confirmBusy) setConfirm(null);
@@ -751,7 +731,7 @@ export default function Workspace() {
           size="sm"
           footer={
             <>
-              <span className="modal-foot-note">This applies right away</span>
+              <span />
               <div className="modal-foot-actions">
                 <button type="button" className="btn btn-ghost" onClick={() => setConfirm(null)} disabled={confirmBusy}>
                   Cancel

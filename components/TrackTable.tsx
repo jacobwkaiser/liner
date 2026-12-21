@@ -1,6 +1,6 @@
 'use client';
 
-import { Link2, MoreHorizontal, Pause, Play, Star, StickyNote } from 'lucide-react';
+import { Link2, MoreHorizontal, Pause, Play, StickyNote } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn, formatDuration, formatRelative, pad2 } from '@/lib/format';
 import type { Project, SharePublic, Track } from '@/lib/types';
@@ -56,7 +56,6 @@ export function TrackTable({
           <span />
           <span>Track</span>
           {showProject && <span>Project</span>}
-          <span className="col-plays">Plays</span>
           <span className="col-duration">Time</span>
           <span />
         </div>
@@ -146,22 +145,9 @@ export function TrackTable({
                 </div>
               )}
 
-              <div className="track-plays col-plays">{track.plays.toLocaleString()}</div>
               <div className="track-duration col-duration">{formatDuration(track.duration)}</div>
 
               <div className="track-actions">
-                <button
-                  type="button"
-                  className={cn('icon-btn sm', track.favorite && 'is-fav')}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleFavorite(track.id);
-                  }}
-                  aria-label={track.favorite ? `Unstar ${track.title}` : `Star ${track.title}`}
-                  title={track.favorite ? 'Remove from Starred' : 'Add to Starred'}
-                >
-                  <Star size={16} fill={track.favorite ? 'currentColor' : 'none'} />
-                </button>
                 <button
                   type="button"
                   className="icon-btn sm row-share-btn"

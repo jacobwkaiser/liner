@@ -13,19 +13,19 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     const db = await readDb();
     const share = findShare(db, token);
     if (!share || !share.active) {
-      return { title: 'Link unavailable — liner' };
+      return { title: 'Link unavailable — orbit' };
     }
     if (share.passwordHash) {
       return {
-        title: 'Private listening room — liner',
-        description: 'This link is protected with a password on liner.',
+        title: 'Private listening room — orbit',
+        description: 'This link is protected with a password on orbit.',
       };
     }
     const payload = buildSharePayload(db, share, publicOwner(db.user));
-    if (!payload) return { title: 'Link unavailable — liner' };
-    const title = `${payload.project.title} · shared by ${payload.owner.name} — liner`;
+    if (!payload) return { title: 'Link unavailable — orbit' };
+    const title = `${payload.project.title} · shared by ${payload.owner.name} — orbit`;
     const description =
-      payload.project.description || `Listen to ${payload.project.title} on liner, a quiet home for music.`;
+      payload.project.description || `Listen to ${payload.project.title} on orbit, a quiet home for music.`;
     return {
       title,
       description,
@@ -37,7 +37,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       twitter: { card: 'summary_large_image', title, description },
     };
   } catch {
-    return { title: 'Shared music — liner' };
+    return { title: 'Shared music — orbit' };
   }
 }
 

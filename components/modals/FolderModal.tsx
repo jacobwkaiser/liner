@@ -34,14 +34,12 @@ export function FolderModal({ folder, onClose, onSave }: FolderModalProps) {
 
   return (
     <Modal
-      eyebrow={folder ? '[ rename folder ]' : '[ new folder ]'}
-      title={folder ? 'Rename folder' : 'Make a folder'}
-      description="Folders keep projects tidy. Tracks stay inside their projects."
+      title={folder ? 'Rename folder' : 'New folder'}
       onClose={onClose}
       size="sm"
       footer={
         <>
-          <span className="modal-foot-note">Up to 40 characters</span>
+          <span />
           <div className="modal-foot-actions">
             <button type="button" className="btn btn-ghost" onClick={onClose} disabled={saving}>
               Cancel

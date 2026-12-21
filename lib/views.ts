@@ -1,4 +1,5 @@
 export type View =
+  | 'stage'
   | 'home'
   | 'library'
   | 'projects'

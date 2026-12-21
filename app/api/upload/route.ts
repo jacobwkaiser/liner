@@ -9,6 +9,13 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const MAX_BYTES = 160 * 1024 * 1024;
+const MAX_COVER_BYTES = 8 * 1024 * 1024;
+const COVER_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
 
 function cleanPeaks(values: unknown): number[] {
   if (Array.isArray(values) && values.length >= 8) {
@@ -87,7 +94,26 @@ export async function POST(request: Request) {
     const peaks = cleanPeaks(info.peaks);
     const title = (typeof info.title === 'string' && info.title.trim()) || titleFromFilename(file.name);
     const audioUrl = `/api/media/${storedName}`;
-    const artwork = project?.artwork ?? '/covers/loose.jpg';
+    let artwork = project?.artwork ?? '/covers/aurora.jpg';
+    const coverEntry = form.get(`cover_${i}`);
+    if (coverEntry && typeof coverEntry !== 'string' && coverEntry.size > 0) {
+      const coverExt = COVER_EXT[coverEntry.type];
+      if (!coverExt) {
+        return NextResponse.json(
+          { error: `Cover art for “${file.name}” must be a JPG, PNG, WebP or GIF image.` },
+          { status: 415 },
+        );
+      }
+      if (coverEntry.size > MAX_COVER_BYTES) {
+        return NextResponse.json(
+          { error: `Cover art for “${file.name}” is larger than 8 MB. Use a smaller image.` },
+          { status: 413 },
+        );
+      }
+      const coverName = `cover_${trackId}.${coverExt}`;
+      await fs.writeFile(path.join(UPLOAD_DIR, coverName), Buffer.from(await coverEntry.arrayBuffer()));
+      artwork = `/api/cover/${coverName}`;
+    }
     const version: TrackVersion = {
       id: versionId,
       number: 1,

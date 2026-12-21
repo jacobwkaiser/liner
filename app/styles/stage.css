@@ -1,0 +1,940 @@
+/*
+  Stage: the home screen. One button in the middle, your tracks floating around it.
+  Inspired by the calm, depth-of-field feel of skylrk.com. Colours come from liner tokens.
+*/
+
+.stage {
+  /* The home screen is always night, whatever the system theme: re-point the tokens. */
+  color-scheme: dark;
+  --stage-bg: #04050b;
+  --ink: #f7f6f3;
+  --ink-2: rgba(247, 246, 243, 0.78);
+  --muted: rgba(247, 246, 243, 0.6);
+  --muted-2: rgba(247, 246, 243, 0.4);
+  --line: rgba(247, 246, 243, 0.1);
+  --line-strong: rgba(247, 246, 243, 0.2);
+  --surface: #14141b;
+  --surface-2: #1d1d26;
+  --on-ink: #0b0b0d;
+  --accent: #4d82ff;
+  --accent-soft: rgba(77, 130, 255, 0.18);
+  --glass-bg: rgba(34, 34, 52, 0.46);
+  --glass-hi: rgba(255, 255, 255, 0.24);
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  background: var(--stage-bg);
+  color: var(--ink);
+}
+
+/* frosted glass controls */
+.glass {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  background: var(--glass-bg);
+  backdrop-filter: blur(24px) saturate(1.5);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  box-shadow:
+    inset 0 0 0 0.5px var(--glass-hi),
+    inset 0 1.2px 0 var(--glass-hi),
+    0 1px 2px rgba(11, 11, 13, 0.06),
+    0 8px 24px -8px rgba(11, 11, 13, 0.18);
+  transition: transform var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease);
+}
+
+.glass:hover {
+  transform: scale(1.06);
+}
+
+.glass:active {
+  transform: scale(0.97);
+  transition-duration: var(--t-fast);
+}
+
+.glass-round {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+}
+
+.stage-top {
+  position: absolute;
+  inset: 22px 26px auto 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 20;
+}
+
+.stage-tools {
+  display: flex;
+  gap: 10px;
+}
+
+.stage-top .logo-img {
+  height: 32px;
+}
+
+.stage-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  transition: top 700ms var(--ease);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  z-index: 15;
+}
+
+.glass-round.stage-add {
+  width: 96px;
+  height: 96px;
+  gap: 8px;
+  animation: stage-breathe 6s var(--ease) infinite;
+  transition: width 700ms var(--ease), height 700ms var(--ease), border-radius 700ms var(--ease),
+    transform var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease);
+}
+
+.stage-add-text {
+  display: none;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.is-grid .stage-center {
+  top: calc(100% - 52px);
+}
+
+.is-grid .glass-round.stage-add {
+  width: 112px;
+  height: 46px;
+  border-radius: 999px;
+  animation: none;
+}
+
+.is-grid .stage-add-text {
+  display: inline;
+}
+
+.is-grid .stage-add-label {
+  opacity: 0;
+  height: 0;
+  margin-top: -14px;
+}
+
+.stage-add:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 5px;
+}
+
+.stage-add-label {
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--ink-2);
+  transition: opacity var(--t-base) var(--ease);
+}
+
+@keyframes stage-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.035);
+  }
+}
+
+/* scrolling field that holds every cover */
+/* its own layer: covers sort among themselves and the sun, always under the header */
+.stage-scroll {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  overflow: hidden;
+  scrollbar-width: none;
+}
+
+.stage-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.is-grid .stage-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.stage-canvas {
+  position: relative;
+  width: 100%;
+  min-height: 100%;
+}
+
+/* soft edge where the grid slides under the header */
+.stage-fade {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 108px;
+  z-index: 18;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(to bottom, var(--stage-bg) 20%, transparent);
+  transition: opacity 500ms var(--ease);
+}
+
+.is-grid .stage-fade {
+  opacity: 0.92;
+}
+
+/* a cover: sized once, then moved and scaled by the animation loop */
+.stage-item {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 144px;
+  height: 144px;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+
+.stage-cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.stage-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  box-shadow: 0 10px 30px -12px rgba(11, 11, 13, 0.45);
+  transition: transform var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease);
+}
+
+.stage-item:hover {
+  z-index: 9000 !important;
+}
+
+.stage-cover:hover img,
+.stage-cover:focus-visible img {
+  transform: scale(1.06);
+}
+
+.stage-cover:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.stage-item.is-live .stage-cover img {
+  box-shadow: 0 0 0 2px var(--accent), 0 0 32px 4px var(--accent-soft);
+}
+
+/* small black play button, only in grid view */
+.stage-play {
+  position: absolute;
+  right: -8px;
+  bottom: -8px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f7f6f3;
+  color: #0b0b0d;
+  box-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.55);
+  opacity: clamp(0, calc((var(--b, 0) - 0.6) * 2.5), 1);
+  pointer-events: none;
+  transition: transform var(--t-base) var(--ease);
+}
+
+.is-grid .stage-play {
+  pointer-events: auto;
+}
+
+.stage-play:hover {
+  transform: scale(1.08);
+}
+
+.stage-play:active {
+  transform: scale(0.95);
+}
+
+.stage-play:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* title under each cover: always in grid view, on hover while floating */
+.stage-meta {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  pointer-events: none;
+  opacity: clamp(0, calc((var(--b, 0) - 0.6) * 2.5), 1);
+  transition: opacity var(--t-base) var(--ease);
+}
+
+.stage-item:hover + .stage-meta,
+.stage-item:focus-within + .stage-meta {
+  opacity: 1;
+  z-index: 9001 !important;
+}
+
+.stage-meta strong {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.stage-meta span {
+  font-size: 14px;
+  line-height: 1.25;
+  color: var(--muted);
+}
+
+/* pop-up search in the middle of the screen */
+.stage-search-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--stage-bg) 62%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: stage-fade-in var(--t-base) var(--ease) both;
+}
+
+.stage-search.glass {
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  width: min(440px, 100%);
+  max-height: min(70vh, 460px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  overflow: hidden;
+  align-items: stretch;
+  justify-content: flex-start;
+  animation: stage-pop-in 260ms var(--ease) both;
+}
+
+.stage-search.glass:hover {
+  transform: none;
+}
+
+.stage-search-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  color: var(--muted);
+}
+
+.stage-search-field input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 17px;
+  color: var(--ink);
+}
+
+.stage-search-field input::placeholder {
+  color: var(--muted-2);
+}
+
+.stage-search-results {
+  list-style: none;
+  margin: 0;
+  padding: 6px 8px 8px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+
+.stage-search-results button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 14px;
+  text-align: left;
+  transition: background-color var(--t-fast) ease;
+}
+
+.stage-search-results button:hover,
+.stage-search-results button:focus-visible {
+  background: var(--accent-soft);
+}
+
+.stage-search-results img {
+  width: 40px;
+  height: 40px;
+  border-radius: 0;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.stage-search-results span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stage-search-results strong {
+  font-size: 15px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-search-results small {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.stage-search-empty {
+  padding: 18px 12px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+@keyframes stage-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes stage-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+}
+
+.is-grid .stage-glow {
+  opacity: 0.45;
+}
+
+@media (max-width: 700px) {
+  .stage-top {
+    inset: 16px 16px auto 16px;
+  }
+
+  .glass-round.stage-add {
+    width: 84px;
+    height: 84px;
+  }
+
+  .is-grid .glass-round.stage-add {
+    width: 104px;
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-round.stage-add {
+    animation: none;
+  }
+
+  .stage-search.glass,
+  .stage-search-layer {
+    animation: none;
+  }
+}
+
+/* Intro: the name shuffles, covers stack up over it, then fly out to float */
+.stage-intro-word {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: clamp(250px, 36vw, 480px);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 500ms ease;
+}
+
+/* the scrambling letters, then the logo takes their place */
+.stage-intro-text,
+.stage-intro-logo {
+  grid-area: 1 / 1;
+  transition: opacity 520ms var(--ease), transform 1700ms var(--ease), filter 520ms var(--ease);
+}
+
+.stage-intro-text {
+  font-size: clamp(76px, 13vw, 190px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.stage-intro-logo {
+  width: 100%;
+  height: auto;
+  opacity: 0;
+  filter: blur(6px);
+}
+
+.stage-intro-word.is-resolved .stage-intro-text {
+  opacity: 0;
+  filter: blur(6px);
+}
+
+.stage-intro-word.is-resolved .stage-intro-logo {
+  opacity: 1;
+  filter: none;
+}
+
+.stage-intro-word.is-stacking .stage-intro-logo {
+  transform: scale(1.05);
+}
+
+.stage-intro-word.is-leaving {
+  opacity: 0;
+}
+
+.stage .stage-top,
+.stage .stage-fade {
+  transition: opacity 900ms var(--ease);
+}
+
+.stage .stage-center {
+  transition: top 700ms var(--ease), opacity 900ms var(--ease);
+}
+
+.stage.is-intro-play .stage-top,
+.stage.is-intro-play .stage-center,
+.stage.is-intro-play .stage-fade {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage.is-intro .stage-item {
+  pointer-events: none;
+}
+
+
+/* Space: stars, a warped nebula, vignette and heavy grain behind everything */
+.space {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 120%, #0c0f24 0%, transparent 60%),
+    var(--stage-bg);
+}
+
+.space-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.space-nebula {
+  position: absolute;
+  inset: -20%;
+  translate: calc(var(--panx, 0) * 0.06px) calc(var(--pany, 0) * 0.06px);
+  scale: calc(1 + var(--zoom, 0) * 0.09);
+  will-change: transform;
+  animation: space-drift 140s ease-in-out infinite alternate;
+}
+
+.space-nebula-inner {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 46% 38% at 26% 30%, rgba(112, 56, 255, 0.85), transparent 72%),
+    radial-gradient(ellipse 40% 34% at 76% 64%, rgba(22, 100, 255, 0.72), transparent 72%),
+    radial-gradient(ellipse 34% 28% at 56% 88%, rgba(240, 44, 140, 0.5), transparent 72%),
+    radial-gradient(ellipse 28% 24% at 86% 20%, rgba(30, 190, 230, 0.4), transparent 72%),
+    radial-gradient(ellipse 30% 26% at 14% 78%, rgba(80, 36, 200, 0.5), transparent 72%);
+  filter: url(#space-warp);
+}
+
+@keyframes space-drift {
+  from {
+    transform: translate3d(-2%, -1%, 0) rotate(-3deg) scale(1);
+  }
+  to {
+    transform: translate3d(2%, 1.5%, 0) rotate(3deg) scale(1.08);
+  }
+}
+
+.space-stars {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  scale: calc(1 + var(--zoom, 0) * 0.16);
+  translate: calc(var(--panx, 0) * 0.14px) calc(var(--pany, 0) * 0.14px);
+}
+
+.space-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 50%, transparent 36%, rgba(2, 3, 8, 0.78) 100%);
+}
+
+/* grain is densest in a soft circle around the centre button and gone by the screen edge */
+.space-grain-mask {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(ellipse 54% 62% at 50% 48%, #000 0%, rgba(0, 0, 0, 0.9) 14%, rgba(0, 0, 0, 0.4) 46%, transparent 100%);
+  mask-image: radial-gradient(ellipse 54% 62% at 50% 48%, #000 0%, rgba(0, 0, 0, 0.9) 14%, rgba(0, 0, 0, 0.4) 46%, transparent 100%);
+}
+
+.space-grain-mask.is-top {
+  z-index: 300;
+}
+
+/* grain: light specks and dark specks, jittering like film */
+.space-grain,
+.space-grain-top {
+  position: absolute;
+  inset: -50%;
+  width: 200%;
+  height: 200%;
+  pointer-events: none;
+  animation: grain-jitter 0.9s steps(1) infinite;
+}
+
+.space-grain-light {
+  opacity: 0.7;
+  background-size: 240px 240px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 3 3 3 0 -4.65'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.space-grain-dark {
+  opacity: 0.62;
+  background-size: 190px 190px;
+  animation-duration: 1.3s;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='190' height='190'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='2' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 3 3 0 -4.55'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* a lighter pass over the covers and controls too */
+.space-grain-top {
+  opacity: 0.34;
+  background-size: 220px 220px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' seed='21' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 3 3 3 0 -4.8'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes grain-jitter {
+  0% { transform: translate(0, 0); }
+  12% { transform: translate(-6%, -9%); }
+  25% { transform: translate(-14%, 5%); }
+  37% { transform: translate(8%, -14%); }
+  50% { transform: translate(-4%, 14%); }
+  62% { transform: translate(-12%, 6%); }
+  75% { transform: translate(12%, 0); }
+  87% { transform: translate(2%, 10%); }
+  100% { transform: translate(0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .space-nebula,
+  .space-grain,
+  .space-grain-top {
+    animation: none;
+  }
+}
+
+
+/* Zoom controls: scroll, pinch or these buttons move the camera toward the back tracks */
+.stage-zoom {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: opacity 600ms var(--ease);
+}
+
+
+.stage.is-grid .stage-zoom,
+.stage.is-intro-play .stage-zoom {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage:not(.is-grid) .stage-scroll {
+  touch-action: none;
+}
+
+@media (max-width: 700px) {
+  .stage-zoom {
+    right: 16px;
+    bottom: 16px;
+  }
+}
+
+/* a distant track is first just a star */
+.stage-star {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle, #fff 0 22%, rgba(196, 214, 255, 0.6) 38%, rgba(160, 190, 255, 0) 72%);
+  box-shadow: 0 0 14px 3px rgba(170, 195, 255, 0.35);
+  will-change: transform, opacity;
+}
+
+.stage:not(.is-grid) .stage-scroll {
+  cursor: grab;
+}
+
+.stage[data-drag='1'],
+.stage[data-drag='1'] * {
+  cursor: grabbing !important;
+}
+
+.stage-recenter {
+  opacity: 0;
+  transform: scale(0.8);
+  pointer-events: none;
+  transition: opacity 400ms var(--ease), transform 400ms var(--ease);
+}
+
+.stage[data-off='1'] .stage-recenter {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+/* The sun: the Add track button, at the middle of the orbits */
+.stage:not(.is-grid) .stage-center {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage-rings {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  transition: opacity 600ms var(--ease);
+}
+
+.stage-rings path {
+  fill: none;
+  stroke: rgba(214, 224, 255, 0.16);
+  stroke-width: 1;
+}
+
+.stage-sun-wrap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 120px;
+  height: 120px;
+  transform-origin: 50% 50%;
+  will-change: transform;
+  transition: opacity 900ms var(--ease);
+}
+
+.stage.is-grid .stage-sun-wrap,
+.stage.is-intro-play .stage-sun-wrap {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage-sun {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  color: rgba(84, 30, 6, 0.74);
+  opacity: var(--vis, 1);
+  background: radial-gradient(
+    circle at 36% 32%,
+    var(--s0, #fffbe8) 0%,
+    var(--s1, #ffe48c) 20%,
+    var(--s2, #ffb347) 46%,
+    var(--s3, #ff7a2a) 72%,
+    var(--s4, #d8431a) 100%
+  );
+  box-shadow:
+    inset -10px -12px 26px rgba(var(--shade, 150, 40, 10), 0.55),
+    inset 6px 8px 18px rgba(255, 255, 240, 0.55),
+    0 0 34px 10px rgba(var(--glow, 255, 166, 64), 0.55),
+    0 0 110px 36px rgba(var(--glow, 255, 130, 50), 0.3),
+    0 0 260px 100px rgba(var(--glow, 255, 100, 40), 0.15);
+  transition: filter var(--t-base) var(--ease);
+}
+
+/* churning surface */
+.stage-sun::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    rgba(255, 255, 255, 0),
+    rgba(255, 244, 190, 0.4),
+    rgba(255, 255, 255, 0) 30%,
+    rgba(255, 150, 60, 0.38) 55%,
+    rgba(255, 255, 255, 0) 80%,
+    rgba(255, 244, 190, 0.32)
+  );
+  mix-blend-mode: soft-light;
+  filter: blur(4px);
+  animation: sun-spin 50s linear infinite;
+}
+
+/* breathing corona */
+.stage-sun::after {
+  content: '';
+  position: absolute;
+  inset: -45%;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(var(--glow, 255, 176, 80), 0.4), rgba(var(--glow, 255, 120, 50), 0.12) 45%, transparent 68%);
+  animation: sun-breathe 6s ease-in-out infinite;
+}
+
+.stage-sun svg {
+  position: relative;
+}
+
+.stage-sun:hover {
+  filter: brightness(1.1) saturate(1.06);
+}
+
+.stage-sun:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 8px;
+}
+
+.stage-sun-label {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  translate: -50% calc(var(--gap, 18) * 1px);
+  scale: var(--inv, 1);
+  transform-origin: 50% 0;
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--ink-2);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: calc(var(--lab, 1) * var(--vis, 1));
+  transition: opacity var(--t-base) var(--ease);
+}
+
+@keyframes sun-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sun-breathe {
+  0%,
+  100% {
+    opacity: 0.75;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-sun::before,
+  .stage-sun::after {
+    animation: none;
+  }
+}
+
+/* friends' suns are plainer: no plus, and a name instead of "Add track" */
+.stage-sun.is-friend::before {
+  animation-duration: 70s;
+}
+
+.stage-sun-label {
+  text-shadow: 0 1px 10px rgba(4, 5, 11, 0.8);
+}
+
+/* shown while you're visiting a friend's system */
+.stage-where {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 8px 8px 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 560;
+  color: var(--ink);
+  transform: translateX(-50%);
+  animation: stage-fade-in var(--t-base) var(--ease) both;
+}
+
+.stage-where button {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--ink);
+  background: rgba(247, 246, 243, 0.14);
+  transition: background var(--t-fast) var(--ease);
+}
+
+.stage-where button:hover {
+  background: rgba(247, 246, 243, 0.24);
+}
+
+.stage.is-grid .stage-where {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .stage-where {
+    top: 68px;
+  }
+}

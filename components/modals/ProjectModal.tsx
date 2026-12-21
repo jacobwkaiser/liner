@@ -67,18 +67,12 @@ export function ProjectModal({ data, project, defaultFolderId, onClose, onSave }
 
   return (
     <Modal
-      eyebrow={project ? '[ edit project ]' : '[ new project ]'}
-      title={project ? 'Edit project' : 'Start a new project'}
-      description={
-        project
-          ? 'Update the details, cover, or folder for this room.'
-          : 'A project is a room for songs that belong together. You can change everything later.'
-      }
+      title={project ? 'Edit project' : 'New project'}
       onClose={onClose}
       size="lg"
       footer={
         <>
-          <span className="modal-foot-note">{project ? 'Changes apply immediately' : 'You can add tracks right after'}</span>
+          <span />
           <div className="modal-foot-actions">
             <button type="button" className="btn btn-ghost" onClick={onClose} disabled={saving}>
               Cancel
