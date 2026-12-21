@@ -486,7 +486,7 @@ export default function Workspace() {
         isPlaying={player.isPlaying}
         onAddTrack={() => setUploadModal({ key: Date.now() })}
         onOpenTrack={openTrack}
-        onOpenLibrary={() => navigate('library')}
+        onPlayTrack={handlePlayTrack}
       />
     );
   } else if (view === 'home') {

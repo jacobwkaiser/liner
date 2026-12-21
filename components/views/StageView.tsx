@@ -1,7 +1,7 @@
 'use client';
 
-import { LayoutGrid, Plus } from 'lucide-react';
-import { useEffect, useMemo, useRef } from 'react';
+import { LayoutGrid, Orbit, Pause, Play, Plus, Search } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/format';
 import type { LibraryData } from '@/lib/types';
 import { Logo } from '../Logo';
@@ -12,8 +12,11 @@ type StageViewProps = {
   isPlaying: boolean;
   onAddTrack: () => void;
   onOpenTrack: (trackId: string) => void;
-  onOpenLibrary: () => void;
+  onPlayTrack: (trackId: string, queueIds: string[]) => void;
 };
+
+const BASE = 144; // every cover is laid out at this size, then scaled
+const FLIGHT_MS = 1100;
 
 /** Stable 0..1 pseudo-random numbers from a string, so each cover keeps its own orbit. */
 function seeded(id: string, salt: number) {
@@ -28,11 +31,46 @@ function seeded(id: string, salt: number) {
   return (h >>> 0) / 4294967295;
 }
 
-export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack, onOpenLibrary }: StageViewProps) {
-  const stageRef = useRef<HTMLDivElement>(null);
-  const itemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+/** Where each cover lands in grid view: four columns on desktop, fewer on smaller screens. */
+function gridLayout(width: number, count: number) {
+  const cols = width >= 900 ? 4 : width >= 600 ? 3 : 2;
+  const gap = width >= 600 ? 48 : 20;
+  const pad = width >= 600 ? 48 : 24;
+  const size = Math.min(BASE, (width - pad * 2 - gap * (cols - 1)) / cols);
+  const gridWidth = cols * size + (cols - 1) * gap;
+  const rowPitch = size + 104;
+  const rows = Math.max(1, Math.ceil(count / cols));
+  const top = 128;
+  return {
+    cols,
+    size,
+    left: (width - gridWidth) / 2,
+    colPitch: size + gap,
+    rowPitch,
+    top,
+    height: top + rows * rowPitch + 110,
+  };
+}
+
+export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack, onPlayTrack }: StageViewProps) {
+  const [mode, setMode] = useState<'orbit' | 'grid'>('orbit');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const coverRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const metaRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
 
   const tracks = useMemo(() => data.tracks.filter((t) => !t.deletedAt), [data.tracks]);
+  const projectNames = useMemo(() => new Map(data.projects.map((p) => [p.id, p.title])), [data.projects]);
+  const queueIds = useMemo(() => tracks.map((t) => t.id), [tracks]);
 
   // Each track gets its own depth and orbit. Far = small, soft and faint; near = larger and sharper.
   const orbits = useMemo(
@@ -49,48 +87,82 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
           bob: 6 + 10 * seeded(track.id, 7),
           phase: seeded(track.id, 8) * Math.PI * 2,
           size: 38 + 116 * depth * depth,
+          delay: (index / Math.max(tracks.length, 1)) * 0.3,
         };
       }),
     [tracks],
   );
 
+  // One animation loop moves every cover between its orbit position and its grid cell.
   useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
+    const scroller = scrollRef.current;
+    const canvas = canvasRef.current;
+    if (!scroller || !canvas) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
+    let progress = modeRef.current === 'grid' ? 1 : 0; // 0 = orbit, 1 = grid
+    let last = performance.now();
+    const start = last;
+    let canvasH = 0;
     let raf = 0;
-    const start = performance.now();
 
-    const place = (time: number) => {
-      const w = stage.clientWidth;
-      const h = stage.clientHeight;
-      const cx = w / 2;
-      const cy = h / 2;
-      for (const o of orbits) {
-        const el = itemRefs.current.get(o.id);
-        if (!el) continue;
-        const a = o.angle0 + time * o.speed;
-        const x = cx + Math.cos(a) * o.rx * w + pointer.x * (8 + 36 * o.depth);
-        const y = cy + Math.sin(a) * o.ry * h + Math.sin(time * 0.35 + o.phase) * o.bob + pointer.y * (8 + 36 * o.depth);
-        el.style.transform = `translate3d(${x - o.size / 2}px, ${y - o.size / 2}px, 0)`;
-      }
-    };
-
-    if (reduce) {
-      place(0);
-      const onResize = () => place(0);
-      window.addEventListener('resize', onResize);
-      return () => window.removeEventListener('resize', onResize);
-    }
-
-    const tick = (now: number) => {
+    const frame = (now: number) => {
+      const dt = now - last;
+      last = now;
+      const target = modeRef.current === 'grid' ? 1 : 0;
+      if (reduce) progress = target;
+      else progress = target > progress ? Math.min(target, progress + dt / FLIGHT_MS) : Math.max(target, progress - dt / FLIGHT_MS);
       pointer.x += (pointer.tx - pointer.x) * 0.04;
       pointer.y += (pointer.ty - pointer.y) * 0.04;
-      place((now - start) / 1000);
-      raf = requestAnimationFrame(tick);
+      const time = reduce ? 0 : (now - start) / 1000;
+
+      const w = scroller.clientWidth;
+      const h = scroller.clientHeight;
+      const grid = gridLayout(w, orbits.length);
+      const wantH = progress > 0 || modeRef.current === 'grid' ? Math.max(h, grid.height) : h;
+      if (wantH !== canvasH) {
+        canvasH = wantH;
+        canvas.style.height = `${wantH}px`;
+      }
+      if (progress === 0 && scroller.scrollTop !== 0) scroller.scrollTop = 0;
+
+      const cx = w / 2;
+      const cy = h / 2;
+      const gs = grid.size / BASE;
+
+      orbits.forEach((o, i) => {
+        const cover = coverRefs.current.get(o.id);
+        const meta = metaRefs.current.get(o.id);
+        if (!cover || !meta) return;
+        const e = ease(clamp01((progress - o.delay) / 0.7));
+
+        const a = o.angle0 + time * o.speed;
+        const par = 8 + 36 * o.depth;
+        const ox = cx + Math.cos(a) * o.rx * w + pointer.x * par;
+        const oy = cy + Math.sin(a) * o.ry * h + Math.sin(time * 0.35 + o.phase) * o.bob + pointer.y * par;
+        const os = o.size / BASE;
+
+        const gx = grid.left + (i % grid.cols) * grid.colPitch + grid.size / 2;
+        const gy = grid.top + Math.floor(i / grid.cols) * grid.rowPitch + grid.size / 2;
+
+        const x = lerp(ox, gx, e);
+        const y = lerp(oy, gy, e);
+        const s = lerp(os, gs, e);
+        const px = s * BASE;
+
+        cover.style.transform = `translate3d(${x - BASE / 2}px, ${y - BASE / 2}px, 0) scale(${s})`;
+        cover.style.opacity = String(lerp(0.5 + 0.5 * o.depth, 1, e));
+        cover.style.filter = e > 0.98 ? 'none' : `blur(${lerp((1 - o.depth) * 3, 0, e).toFixed(2)}px)`;
+        cover.style.setProperty('--b', e.toFixed(3));
+
+        meta.style.transform = `translate3d(${x - px / 2}px, ${y + px / 2 + 12}px, 0)`;
+        meta.style.width = `${Math.max(px, 132)}px`;
+        meta.style.setProperty('--b', e.toFixed(3));
+      });
+
+      raf = requestAnimationFrame(frame);
     };
-    raf = requestAnimationFrame(tick);
+    raf = requestAnimationFrame(frame);
 
     const onMove = (e: PointerEvent) => {
       pointer.tx = (e.clientX / window.innerWidth - 0.5) * -2;
@@ -103,54 +175,160 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
     };
   }, [orbits]);
 
+  // Keyboard: Cmd/Ctrl+K opens search, Escape closes search first, then leaves the grid.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen(true);
+      } else if (e.key === 'Escape') {
+        if (searchOpen) setSearchOpen(false);
+        else if (modeRef.current === 'grid') setMode('orbit');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [searchOpen]);
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setQuery('');
+  };
+
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return tracks.slice(0, 6);
+    return tracks
+      .filter((t) => `${t.title} ${projectNames.get(t.projectId ?? '') ?? ''}`.toLowerCase().includes(q))
+      .slice(0, 6);
+  }, [query, tracks, projectNames]);
+
+  const openFromSearch = (trackId: string) => {
+    closeSearch();
+    onOpenTrack(trackId);
+  };
+
+  const isGrid = mode === 'grid';
+
   return (
-    <div className="stage" ref={stageRef}>
+    <div className={cn('stage', isGrid && 'is-grid')}>
       <div className="stage-glow" aria-hidden="true" />
       <div className="stage-grain" aria-hidden="true" />
 
-      {orbits.map((o) => {
-        const track = tracks.find((t) => t.id === o.id);
-        if (!track) return null;
-        const live = currentId === track.id && isPlaying;
-        return (
-          <button
-            key={o.id}
-            type="button"
-            ref={(el) => {
-              if (el) itemRefs.current.set(o.id, el);
-              else itemRefs.current.delete(o.id);
-            }}
-            className={cn('stage-item', live && 'is-live')}
-            style={{
-              width: o.size,
-              height: o.size,
-              zIndex: Math.round(o.depth * 10),
-              opacity: 0.5 + 0.5 * o.depth,
-              filter: `blur(${((1 - o.depth) * 3).toFixed(2)}px)`,
-            }}
-            onClick={() => onOpenTrack(track.id)}
-            aria-label={`Open ${track.title}`}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={track.artwork} alt="" draggable={false} />
-            <span className="stage-item-title">{track.title}</span>
-          </button>
-        );
-      })}
+      <div className="stage-scroll" ref={scrollRef}>
+        <div className="stage-canvas" ref={canvasRef}>
+          {orbits.map((o) => {
+            const track = tracks.find((t) => t.id === o.id);
+            if (!track) return null;
+            const live = currentId === track.id && isPlaying;
+            return (
+              <div key={o.id}>
+                <div
+                  className={cn('stage-item', live && 'is-live')}
+                  ref={(el) => {
+                    if (el) coverRefs.current.set(o.id, el);
+                    else coverRefs.current.delete(o.id);
+                  }}
+                  style={{ zIndex: Math.round(o.depth * 10) }}
+                >
+                  <button type="button" className="stage-cover" onClick={() => onOpenTrack(track.id)} aria-label={`Open ${track.title}`}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={track.artwork} alt="" draggable={false} />
+                  </button>
+                  <button
+                    type="button"
+                    className="stage-play"
+                    tabIndex={isGrid ? 0 : -1}
+                    onClick={() => onPlayTrack(track.id, queueIds)}
+                    aria-label={`${live ? 'Pause' : 'Play'} ${track.title}`}
+                  >
+                    {live ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
+                  </button>
+                </div>
+                <div
+                  className="stage-meta"
+                  ref={(el) => {
+                    if (el) metaRefs.current.set(o.id, el);
+                    else metaRefs.current.delete(o.id);
+                  }}
+                >
+                  <strong>{track.title}</strong>
+                  <span>{track.projectId ? projectNames.get(track.projectId) ?? 'Single' : 'Single'}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="stage-fade" aria-hidden="true" />
 
       <header className="stage-top">
         <Logo />
-        <button type="button" className="glass glass-round" onClick={onOpenLibrary} aria-label="Open library" title="Library">
-          <LayoutGrid size={17} />
-        </button>
+        <div className="stage-tools">
+          <button type="button" className="glass glass-round" onClick={() => setSearchOpen(true)} aria-label="Search tracks" title="Search">
+            <Search size={17} />
+          </button>
+          <button
+            type="button"
+            className="glass glass-round"
+            onClick={() => setMode(isGrid ? 'orbit' : 'grid')}
+            aria-label={isGrid ? 'Show floating view' : 'Show all tracks as a grid'}
+            aria-pressed={isGrid}
+            title={isGrid ? 'Floating view' : 'Grid'}
+          >
+            {isGrid ? <Orbit size={17} /> : <LayoutGrid size={17} />}
+          </button>
+        </div>
       </header>
 
       <div className="stage-center">
         <button type="button" className="glass glass-round stage-add" onClick={onAddTrack} aria-label="Add track">
-          <Plus size={34} strokeWidth={1.6} />
+          <Plus size={isGrid ? 18 : 34} strokeWidth={isGrid ? 2 : 1.6} />
+          <span className="stage-add-text">Add</span>
         </button>
         <span className="stage-add-label">Add track</span>
       </div>
+
+      {searchOpen && (
+        <div className="stage-search-layer" onMouseDown={closeSearch}>
+          <div
+            className="stage-search glass"
+            role="dialog"
+            aria-label="Search tracks"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <label className="stage-search-field">
+              <Search size={18} />
+              <input
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && matches[0]) openFromSearch(matches[0].id);
+                }}
+                placeholder="Search tracks"
+                aria-label="Search tracks"
+              />
+            </label>
+            <ul className="stage-search-results">
+              {matches.map((t) => (
+                <li key={t.id}>
+                  <button type="button" onClick={() => openFromSearch(t.id)}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={t.artwork} alt="" />
+                    <span>
+                      <strong>{t.title}</strong>
+                      <small>{t.projectId ? projectNames.get(t.projectId) ?? 'Single' : 'Single'}</small>
+                    </span>
+                  </button>
+                </li>
+              ))}
+              {matches.length === 0 && <li className="stage-search-empty">No tracks match that.</li>}
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
