@@ -21,6 +21,7 @@ import { ShareModal } from './modals/ShareModal';
 import { UploadModal } from './modals/UploadModal';
 import { ActivityView } from './views/ActivityView';
 import { HomeView } from './views/HomeView';
+import { StageView } from './views/StageView';
 import { LibraryView } from './views/LibraryView';
 import { ProjectDetail } from './views/ProjectDetail';
 import { SharesView } from './views/SharesView';
@@ -41,7 +42,7 @@ export default function Workspace() {
   const [data, setData] = useState<LibraryData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [view, setView] = useState<View>('library');
+  const [view, setView] = useState<View>('stage');
   const [projectId, setProjectId] = useState<string | null>(null);
   const [folderFilter, setFolderFilter] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -477,7 +478,18 @@ export default function Workspace() {
   );
 
   let viewNode: React.ReactNode;
-  if (view === 'home') {
+  if (view === 'stage') {
+    viewNode = (
+      <StageView
+        data={data}
+        currentId={player.currentId}
+        isPlaying={player.isPlaying}
+        onAddTrack={() => setUploadModal({ key: Date.now() })}
+        onOpenTrack={openTrack}
+        onOpenLibrary={() => navigate('library')}
+      />
+    );
+  } else if (view === 'home') {
     viewNode = (
       <HomeView
         data={data}
@@ -567,7 +579,7 @@ export default function Workspace() {
 
   return (
     <div className="app-shell">
-      <Sidebar
+      {view !== 'stage' && <Sidebar
         data={data}
         view={view}
         folderFilter={folderFilter}
@@ -580,8 +592,8 @@ export default function Workspace() {
         onOpenShareLinks={() => navigate('shares')}
         onResetDemo={requestResetDemo}
         onClose={() => setMobileNavOpen(false)}
-      />
-      {mobileNavOpen && (
+      />}
+      {mobileNavOpen && view !== 'stage' && (
         <button
           type="button"
           className="sidebar-scrim"
@@ -590,7 +602,9 @@ export default function Workspace() {
         />
       )}
 
-      <div className="app-main">
+      {view === 'stage' && viewNode}
+
+      {view !== 'stage' && <div className="app-main">
         <Topbar
           sectionLabel={sectionLabel}
           unreadCount={unreadCount}
@@ -608,7 +622,7 @@ export default function Workspace() {
             {viewNode}
           </div>
         </main>
-      </div>
+      </div>}
 
       <Player
         player={player}

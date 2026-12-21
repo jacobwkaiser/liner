@@ -62,7 +62,7 @@ export function Sidebar({ data, view, open, onNavigate, onOpenProject, onClose }
       <div className="sidebar-edge" aria-hidden="true" />
       <aside className={cn('sidebar', open && 'is-open')} aria-label="Navigation">
         <div className="sidebar-top">
-          <Logo onClick={() => go('library')} />
+          <Logo onClick={() => go('stage')} />
           <button type="button" className="icon-btn sidebar-close" onClick={onClose} aria-label="Close menu">
             <X size={19} />
           </button>

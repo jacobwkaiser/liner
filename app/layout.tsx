@@ -6,6 +6,7 @@ import './styles/player.css';
 import './styles/modals.css';
 import './styles/drawer.css';
 import './styles/public.css';
+import './styles/stage.css';
 import './styles/responsive.css';
 
 export const metadata: Metadata = {
