@@ -4,6 +4,7 @@ import { AlertCircle, Loader2, RefreshCw, Upload, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiAction, apiLibrary, errorMessage } from '@/lib/client';
 import { copyToClipboard } from '@/lib/clipboard';
+import { FRIEND_TRACKS } from '@/lib/friends';
 import { cn, tracksForProject } from '@/lib/format';
 import type { Folder, LibraryData, SharePublic, Track } from '@/lib/types';
 import { useAudioPlayer } from '@/lib/useAudioPlayer';
@@ -89,7 +90,8 @@ export default function Workspace() {
     void load();
   }, [load]);
 
-  const tracks = useMemo(() => data?.tracks ?? [], [data]);
+  // friends' demo tracks are playable too, so tapping one in the galaxy just plays it
+  const tracks = useMemo(() => [...(data?.tracks ?? []), ...FRIEND_TRACKS], [data]);
   const player = useAudioPlayer(tracks);
 
   const runAction = useCallback(

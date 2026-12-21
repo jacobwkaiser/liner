@@ -764,7 +764,7 @@
   height: 120px;
   transform-origin: 50% 50%;
   will-change: transform;
-  transition: opacity 1400ms var(--ease);
+  transition: opacity 900ms var(--ease);
 }
 
 .stage.is-grid .stage-sun-wrap,
@@ -783,13 +783,21 @@
   border-radius: 50%;
   cursor: pointer;
   color: rgba(84, 30, 6, 0.74);
-  background: radial-gradient(circle at 36% 32%, #fffbe8 0%, #ffe48c 20%, #ffb347 46%, #ff7a2a 72%, #d8431a 100%);
+  opacity: var(--vis, 1);
+  background: radial-gradient(
+    circle at 36% 32%,
+    var(--s0, #fffbe8) 0%,
+    var(--s1, #ffe48c) 20%,
+    var(--s2, #ffb347) 46%,
+    var(--s3, #ff7a2a) 72%,
+    var(--s4, #d8431a) 100%
+  );
   box-shadow:
-    inset -10px -12px 26px rgba(150, 40, 10, 0.55),
-    inset 6px 8px 18px rgba(255, 255, 230, 0.6),
-    0 0 34px 10px rgba(255, 166, 64, 0.55),
-    0 0 110px 36px rgba(255, 112, 40, 0.3),
-    0 0 260px 100px rgba(255, 86, 30, 0.15);
+    inset -10px -12px 26px rgba(var(--shade, 150, 40, 10), 0.55),
+    inset 6px 8px 18px rgba(255, 255, 240, 0.55),
+    0 0 34px 10px rgba(var(--glow, 255, 166, 64), 0.55),
+    0 0 110px 36px rgba(var(--glow, 255, 130, 50), 0.3),
+    0 0 260px 100px rgba(var(--glow, 255, 100, 40), 0.15);
   transition: filter var(--t-base) var(--ease);
 }
 
@@ -821,7 +829,7 @@
   z-index: -1;
   border-radius: 50%;
   pointer-events: none;
-  background: radial-gradient(circle, rgba(255, 176, 80, 0.4), rgba(255, 120, 50, 0.12) 45%, transparent 68%);
+  background: radial-gradient(circle, rgba(var(--glow, 255, 176, 80), 0.4), rgba(var(--glow, 255, 120, 50), 0.12) 45%, transparent 68%);
   animation: sun-breathe 6s ease-in-out infinite;
 }
 
@@ -842,13 +850,15 @@
   position: absolute;
   top: 100%;
   left: 50%;
-  translate: -50% 18px;
+  translate: -50% calc(var(--gap, 18) * 1px);
+  scale: var(--inv, 1);
+  transform-origin: 50% 0;
   font-size: 13px;
   font-weight: 560;
   color: var(--ink-2);
   white-space: nowrap;
   pointer-events: none;
-  opacity: var(--lab, 1);
+  opacity: calc(var(--lab, 1) * var(--vis, 1));
   transition: opacity var(--t-base) var(--ease);
 }
 
@@ -874,5 +884,57 @@
   .stage-sun::before,
   .stage-sun::after {
     animation: none;
+  }
+}
+
+/* friends' suns are plainer: no plus, and a name instead of "Add track" */
+.stage-sun.is-friend::before {
+  animation-duration: 70s;
+}
+
+.stage-sun-label {
+  text-shadow: 0 1px 10px rgba(4, 5, 11, 0.8);
+}
+
+/* shown while you're visiting a friend's system */
+.stage-where {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 8px 8px 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 560;
+  color: var(--ink);
+  transform: translateX(-50%);
+  animation: stage-fade-in var(--t-base) var(--ease) both;
+}
+
+.stage-where button {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--ink);
+  background: rgba(247, 246, 243, 0.14);
+  transition: background var(--t-fast) var(--ease);
+}
+
+.stage-where button:hover {
+  background: rgba(247, 246, 243, 0.24);
+}
+
+.stage.is-grid .stage-where {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .stage-where {
+    top: 68px;
   }
 }

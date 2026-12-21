@@ -3,6 +3,7 @@
 import { LayoutGrid, Orbit, Pause, Play, Plus, Search, ZoomIn, ZoomOut, LocateFixed } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/format';
+import { FRIENDS } from '@/lib/friends';
 import type { LibraryData } from '@/lib/types';
 import { Logo } from '../Logo';
 import { SpaceBackdrop, SpaceGrainOverlay } from './SpaceBackdrop';
@@ -20,7 +21,7 @@ const BASE = 144; // every cover is laid out at this size, then scaled
 const FLIGHT_MS = 1100;
 
 // Intro timeline, in ms: text shuffles, covers stack up in the middle, then fly out to float.
-const ZOOM_MIN = -1.6;
+const ZOOM_MIN = -4.2;
 const ZOOM_MAX = 2.4;
 const D0 = 14; // camera distance from the sun at rest
 const PITCH0 = 0.6; // resting view angle, a little above the orbits
@@ -127,7 +128,10 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
   const skipRef = useRef(false);
   const stageRef = useRef<HTMLDivElement>(null);
   // Zoom: 0 = the resting distance from the sun, positive = closer, negative = further out.
-  const zoomRef = useRef({ target: 0, cur: 0 });
+  const zoomRef = useRef({ target: 0, cur: 0, tau: 130 });
+  // Which solar system the camera is centred on (0 = yours) and where that is in the galaxy.
+  const focusRef = useRef({ sys: 0, x: 0, y: 0, z: 0, flyUntil: 0 });
+  const [focusId, setFocusId] = useState('me');
   const introPhaseRef = useRef(introPhase);
   introPhaseRef.current = introPhase;
   const searchOpenRef = useRef(false);
@@ -139,7 +143,7 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
   const coverRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const metaRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const starRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-  const sunRef = useRef<HTMLDivElement>(null);
+  const sunRefs = useRef<(HTMLDivElement | null)[]>([]);
   const ringsRef = useRef<SVGSVGElement>(null);
   const ringRefs = useRef<(SVGPathElement | null)[]>([]);
   // Camera orbiting the sun: yaw goes all the way round, pitch tilts up and down. t* are targets.
@@ -152,27 +156,50 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
   const projectNames = useMemo(() => new Map(data.projects.map((p) => [p.id, p.title])), [data.projects]);
   const queueIds = useMemo(() => tracks.map((t) => t.id), [tracks]);
 
-  // Each track orbits the sun on its own tilted ring: inner rings are quicker, outer ones slow.
-  const orbits = useMemo(() => {
-    const n = Math.max(tracks.length, 1);
-    const order = [...tracks].sort((a, b) => seeded(a.id, 3) - seeded(b.id, 3));
-    const rank = new Map(order.map((t, i) => [t.id, i]));
-    return tracks.map((track, index) => {
-      const depth = 0.15 + 0.85 * seeded(track.id, 1);
-      const R = 3.1 + 4.4 * ((rank.get(track.id) ?? 0) / Math.max(n - 1, 1)) + (seeded(track.id, 4) - 0.5) * 0.3;
-      return {
-        id: track.id,
-        depth,
-        R,
-        inc: (seeded(track.id, 5) - 0.5) * 0.9,
-        node: seeded(track.id, 9) * Math.PI * 2,
-        theta0: (index / n) * Math.PI * 2 + seeded(track.id, 2) * 0.5,
-        omega: 0.22 / Math.pow(R, 1.5),
-        size: 38 + 116 * depth * depth,
-        delay: (index / n) * 0.3,
-      };
-    });
-  }, [tracks]);
+  // Your system sits at the middle of the galaxy; each friend's is out in the dark around it.
+  const systems = useMemo(
+    () => [
+      { id: 'me', name: data.user.name, own: true, pos: [0, 0, 0] as [number, number, number], sun: null, tracks },
+      ...FRIENDS.map((f) => ({ id: f.id, name: f.name, own: false, pos: f.pos, sun: f.sun, tracks: f.tracks })),
+    ],
+    [tracks, data.user.name],
+  );
+  const systemsRef = useRef(systems);
+  systemsRef.current = systems;
+
+  // Each track orbits its sun on its own tilted ring: inner rings are quicker, outer ones slow.
+  const orbits = useMemo(
+    () =>
+      systems.flatMap((sys, si) => {
+        const list = sys.tracks;
+        const n = Math.max(list.length, 1);
+        const order = [...list].sort((a, b) => seeded(a.id, 3) - seeded(b.id, 3));
+        const rank = new Map(order.map((t, i) => [t.id, i]));
+        const queue = list.map((t) => t.id);
+        return list.map((track, index) => {
+          const depth = 0.15 + 0.85 * seeded(track.id, 1);
+          const R = (3.1 + 4.4 * ((rank.get(track.id) ?? 0) / Math.max(n - 1, 1)) + (seeded(track.id, 4) - 0.5) * 0.3) * (sys.own ? 1 : 0.8);
+          return {
+            id: track.id,
+            track,
+            queue,
+            sys: si,
+            own: sys.own,
+            sysName: sys.name,
+            gi: sys.own ? index : -1, // slot in the grid (your tracks only)
+            depth,
+            R,
+            inc: (seeded(track.id, 5) - 0.5) * 0.9,
+            node: seeded(track.id, 9) * Math.PI * 2,
+            theta0: (index / n) * Math.PI * 2 + seeded(track.id, 2) * 0.5,
+            omega: 0.22 / Math.pow(R, 1.5),
+            size: 38 + 116 * depth * depth,
+            delay: sys.own ? (index / n) * 0.3 : 0,
+          };
+        });
+      }),
+    [systems],
+  );
 
   // One animation loop moves every cover between its orbit position and its grid cell.
   useEffect(() => {
@@ -187,7 +214,7 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
     let canvasH = 0;
     let raf = 0;
 
-    const n = orbits.length;
+    const n = orbits.filter((o) => o.own).length;
     const per = Math.min(100, 900 / Math.max(n, 1));
     const flyAt = INTRO.stackAt + Math.max(n - 1, 0) * per + INTRO.pop + INTRO.hold;
     const endAt = flyAt + INTRO.fly + INTRO.spread;
@@ -207,8 +234,22 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
       const time = reduce ? 0 : (now - start) / 1000;
 
       const zoom = zoomRef.current;
-      if (modeRef.current === 'grid' || introOn) zoom.target = 0;
-      zoom.cur = reduce ? zoom.target : zoom.cur + (zoom.target - zoom.cur) * (1 - Math.exp(-dt / 130));
+      const foc = focusRef.current;
+      if (modeRef.current === 'grid' || introOn) {
+        zoom.target = 0;
+        if (foc.sys !== 0) {
+          foc.sys = 0;
+          setFocusId('me');
+        }
+      }
+      zoom.tau = now < foc.flyUntil ? 420 : 130;
+      zoom.cur = reduce ? zoom.target : zoom.cur + (zoom.target - zoom.cur) * (1 - Math.exp(-dt / zoom.tau));
+      // the camera's centre glides to the sun of the system you are visiting
+      const fp = systems[foc.sys].pos;
+      const fk = reduce ? 1 : 1 - Math.exp(-dt / 420);
+      foc.x += (fp[0] - foc.x) * fk;
+      foc.y += (fp[1] - foc.y) * fk;
+      foc.z += (fp[2] - foc.z) * fk;
       const cam = camRef.current;
       if (!cam.dragging && (Math.abs(cam.vy) > 1e-6 || Math.abs(cam.vp) > 1e-6)) {
         cam.ty += cam.vy * dt;
@@ -226,7 +267,7 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
       stageEl?.style.setProperty('--panx', (Math.sin(cam.yaw) * 600).toFixed(1));
       stageEl?.style.setProperty('--pany', ((cam.pitch - PITCH0) * 500).toFixed(1));
       if (stageEl) {
-        const off = Math.abs(zoom.target) > 0.05 || Math.abs(Math.sin(cam.ty / 2)) > 0.01 || Math.abs(cam.tp - PITCH0) > 0.02;
+        const off = foc.sys !== 0 || Math.abs(zoom.target) > 0.05 || Math.abs(Math.sin(cam.ty / 2)) > 0.01 || Math.abs(cam.tp - PITCH0) > 0.02;
         stageEl.dataset.off = off ? '1' : '0';
       }
 
@@ -277,13 +318,33 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
       };
       const stack: { zc: number; z: number; els: (HTMLElement | null)[] }[] = [];
 
+      // Other systems only show up once you've pulled far back (or are flying to them); then
+      // your own planets thin out to stars and you're left with a small sun among others.
+      const reveal = smooth(clamp01((D - 38) / 30));
+      const collapse = clamp01((110 - D) / 50);
+      const sysVis = systems.map((sy) => {
+        const near = clamp01(1 - Math.hypot(foc.x - sy.pos[0], foc.y - sy.pos[1], foc.z - sy.pos[2]) / 55);
+        return Math.max(reveal, near);
+      });
+
       orbits.forEach((o, i) => {
         const cover = coverRefs.current.get(o.id);
         const meta = metaRefs.current.get(o.id);
         if (!cover || !meta) return;
         const e = ease(clamp01((progress - o.delay) / 0.7));
+        const sysPos = systems[o.sys].pos;
+        const vis = sysVis[o.sys];
+        if (vis < 0.01 || (introOn && !o.own)) {
+          cover.style.opacity = '0';
+          cover.style.pointerEvents = 'none';
+          meta.style.visibility = 'hidden';
+          const hidden = starRefs.current.get(o.id);
+          if (hidden) hidden.style.opacity = '0';
+          return;
+        }
 
-        const [vx, vy, vz] = view(...orbitPoint(o, o.theta0 + time * o.omega));
+        const [px0, py0, pz0] = orbitPoint(o, o.theta0 + time * o.omega);
+        const [vx, vy, vz] = view(px0 + sysPos[0] - foc.x, py0 + sysPos[1] - foc.y, pz0 + sysPos[2] - foc.z);
         const zc = D + vz;
         const fz = F / Math.max(zc, 0.9);
         const ox = cx + vx * fz;
@@ -296,23 +357,25 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
         const starA = 1 - smooth(clamp01((m - 0.15) / 0.6));
         const zs = os * (0.12 + 0.88 * m);
 
-        const gx = grid.left + (i % grid.cols) * grid.colPitch + grid.size / 2;
-        const gy = grid.top + Math.floor(i / grid.cols) * grid.rowPitch + grid.size / 2;
+        const gi = Math.max(o.gi, 0);
+        const gx = o.own ? grid.left + (gi % grid.cols) * grid.colPitch + grid.size / 2 : ox;
+        const gy = o.own ? grid.top + Math.floor(gi / grid.cols) * grid.rowPitch + grid.size / 2 : oy;
 
         let x = lerp(ox, gx, e);
         let y = lerp(oy, gy, e);
         let s = lerp(zs, gs, e);
         const air = 0.55 + 0.45 * clamp01(1 - (zc - D) / 18);
-        const baseOpacity = lerp(air, 1, e) * lerp(nearFade * m, 1, e);
+        const baseOpacity = lerp(air, 1, e) * lerp(nearFade * m, 1, e) * vis * (o.own ? 1 : 1 - e);
         const baseBlur = lerp((1 - o.depth) * 2.4 * clamp01((zc - D + 2) / 8), 0, e);
         let opacity = baseOpacity;
         let blur = baseBlur;
         let rot = 0;
         let introZ = 0;
-        let hideMeta = (nearFade < 0.3 || m < 0.85) && e < 0.5;
-        cover.style.pointerEvents = (nearFade < 0.3 || m < 0.6) && e < 0.5 ? 'none' : '';
+        let hideMeta = ((nearFade < 0.3 || m < 0.85) && e < 0.5) || vis < 0.7 || (!o.own && e > 0.02);
+        cover.style.pointerEvents = ((nearFade < 0.3 || m < 0.6) && e < 0.5) || vis < 0.6 || (!o.own && e > 0.02) ? 'none' : '';
 
-        if (introOn) {
+        if (introOn && o.own) {
+          const i = o.gi;
           // Stacked in the middle, each cover landing a beat after the last, then released
           // from the top of the pile into its own spot in the floating layout.
           const appear = clamp01((t - (INTRO.stackAt + i * per)) / INTRO.pop);
@@ -346,7 +409,7 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
 
         const star = starRefs.current.get(o.id);
         if (star) {
-          const showStar = !introOn && e < 0.02 ? starA : 0;
+          const showStar = !introOn && e < 0.02 ? starA * vis * collapse : 0;
           const sp = 5 + 12 * m;
           star.style.opacity = showStar.toFixed(3);
           star.style.width = star.style.height = `${sp.toFixed(1)}px`;
@@ -354,26 +417,48 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
         }
       });
 
-      // The sun sits at the centre of everything and grows as the camera moves in.
-      const sun = sunRef.current;
-      if (sun) {
-        const ss = Math.min(8, (D0 * vs) / D);
-        sun.style.transform = `translate3d(${cx - SUN / 2}px, ${cy - SUN / 2}px, 0) scale(${ss.toFixed(3)})`;
-        sun.style.setProperty('--lab', ss > 0.55 && ss < 1.7 ? '1' : '0');
-        stack.push({ zc: D, z: 0, els: [sun] });
-      }
+      // Every system has a sun. The one you're visiting sits dead centre; the rest are small
+      // points of light you can click once you're far enough out.
+      systems.forEach((sy, si) => {
+        const el = sunRefs.current[si];
+        if (!el) return;
+        const [sx, sy2, sz] = view(sy.pos[0] - foc.x, sy.pos[1] - foc.y, sy.pos[2] - foc.z);
+        const zcs = D + sz;
+        const fs = F / Math.max(zcs, 0.9);
+        const focused = si === foc.sys;
+        const ss = Math.min(8, Math.max(focused ? 0.34 : 0.3, fs / 80));
+        const passing = clamp01((zcs - 0.3) / 0.9);
+        const visible = sysVis[si] * passing;
+        el.style.transform = `translate3d(${cx + sx * fs - SUN / 2}px, ${cy - sy2 * fs - SUN / 2}px, 0) scale(${ss.toFixed(3)})`;
+        el.style.setProperty('--vis', visible.toFixed(3));
+        // keep the name readable however small the sun gets
+        el.style.setProperty('--inv', Math.min(3, 1 / ss).toFixed(3));
+        el.style.setProperty('--gap', (4 + 14 / ss).toFixed(1));
+        el.style.pointerEvents = visible < 0.4 ? 'none' : '';
+        const labelOn = focused ? (ss > 0.55 && ss < 1.7) || ss <= 0.4 : visible > 0.5;
+        el.style.setProperty('--lab', labelOn ? '1' : '0');
+        stack.push({ zc: zcs, z: 0, els: [el] });
+      });
 
       // Faint rings show where each track travels.
       const rings = ringsRef.current;
       if (rings) {
-        rings.style.opacity = introOn ? '0' : String(0.55 * (1 - progress));
+        rings.style.opacity = introOn ? '0' : String(1 - progress);
         orbits.forEach((o, i) => {
           const path = ringRefs.current[i];
           if (!path) return;
+          const a = sysVis[o.sys] * collapse;
+          if (a < 0.01) {
+            path.style.opacity = '0';
+            return;
+          }
+          path.style.opacity = a.toFixed(3);
+          const sp = systems[o.sys].pos;
           let d = '';
           let pen = false;
           for (let k = 0; k <= 72; k++) {
-            const [rx, ry, rz] = view(...orbitPoint(o, (k / 72) * Math.PI * 2));
+            const [qx, qy, qz] = orbitPoint(o, (k / 72) * Math.PI * 2);
+            const [rx, ry, rz] = view(qx + sp[0] - foc.x, qy + sp[1] - foc.y, qz + sp[2] - foc.z);
             const zr = D + rz;
             if (zr < 1) {
               pen = false;
@@ -446,7 +531,29 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
 
   const isGrid = mode === 'grid';
 
+  const flyTo = (si: number) => {
+    const foc = focusRef.current;
+    foc.sys = si;
+    foc.flyUntil = performance.now() + 1800;
+    zoomRef.current.target = 0;
+    setFocusId(systemsRef.current[si].id);
+  };
+
+  // Click a sun: another system flies you over to it; your own opens Add (once you're close enough).
+  const onSun = (si: number) => {
+    if (si !== focusRef.current.sys) {
+      flyTo(si);
+      return;
+    }
+    if (zoomRef.current.cur < -1.2) {
+      zoomRef.current.target = 0;
+      return;
+    }
+    if (systemsRef.current[si].own) onAddTrack();
+  };
+
   const recenter = () => {
+    if (focusRef.current.sys !== 0) flyTo(0);
     zoomRef.current.target = 0;
     const cam = camRef.current;
     cam.vy = cam.vp = 0;
@@ -600,15 +707,45 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
               />
             ))}
           </svg>
-          <div className="stage-sun-wrap" ref={sunRef} inert={isGrid}>
-            <button type="button" className="stage-sun" onClick={onAddTrack} aria-label="Add track">
-              <Plus size={44} strokeWidth={1.5} />
-            </button>
-            <span className="stage-sun-label">Add track</span>
-          </div>
+          {systems.map((sys, si) => {
+            const focused = focusId === sys.id;
+            const label = sys.own ? (focused ? 'Add track' : 'Your orbit') : sys.name;
+            return (
+              <div
+                key={sys.id}
+                className="stage-sun-wrap"
+                ref={(el) => {
+                  sunRefs.current[si] = el;
+                }}
+                inert={isGrid}
+              >
+                <button
+                  type="button"
+                  className={cn('stage-sun', !sys.own && 'is-friend')}
+                  style={
+                    sys.sun
+                      ? ({
+                          '--s0': sys.sun.stops[0],
+                          '--s1': sys.sun.stops[1],
+                          '--s2': sys.sun.stops[2],
+                          '--s3': sys.sun.stops[3],
+                          '--s4': sys.sun.stops[4],
+                          '--glow': sys.sun.glow,
+                          '--shade': sys.sun.shade,
+                        } as React.CSSProperties)
+                      : undefined
+                  }
+                  onClick={() => onSun(si)}
+                  aria-label={sys.own ? (focused ? 'Add track' : 'Back to your orbit') : `Visit ${sys.name}'s orbit`}
+                >
+                  {sys.own && <Plus size={44} strokeWidth={1.5} />}
+                </button>
+                <span className="stage-sun-label">{label}</span>
+              </div>
+            );
+          })}
           {orbits.map((o) => {
-            const track = tracks.find((t) => t.id === o.id);
-            if (!track) return null;
+            const track = o.track;
             const live = currentId === track.id && isPlaying;
             return (
               <div key={o.id}>
@@ -628,19 +765,26 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
                   }}
                   style={{ zIndex: Math.round(o.depth * 10) }}
                 >
-                  <button type="button" className="stage-cover" onClick={() => onOpenTrack(track.id)} aria-label={`Open ${track.title}`}>
+                  <button
+                    type="button"
+                    className="stage-cover"
+                    onClick={() => (o.own ? onOpenTrack(track.id) : onPlayTrack(track.id, o.queue))}
+                    aria-label={`${o.own ? 'Open' : live ? 'Pause' : 'Play'} ${track.title}`}
+                  >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={track.artwork} alt="" draggable={false} />
                   </button>
-                  <button
-                    type="button"
-                    className="stage-play"
-                    tabIndex={isGrid ? 0 : -1}
-                    onClick={() => onPlayTrack(track.id, queueIds)}
-                    aria-label={`${live ? 'Pause' : 'Play'} ${track.title}`}
-                  >
-                    {live ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
-                  </button>
+                  {o.own && (
+                    <button
+                      type="button"
+                      className="stage-play"
+                      tabIndex={isGrid ? 0 : -1}
+                      onClick={() => onPlayTrack(track.id, queueIds)}
+                      aria-label={`${live ? 'Pause' : 'Play'} ${track.title}`}
+                    >
+                      {live ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
+                    </button>
+                  )}
                 </div>
                 <div
                   className="stage-meta"
@@ -650,7 +794,7 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
                   }}
                 >
                   <strong>{track.title}</strong>
-                  <span>{track.projectId ? projectNames.get(track.projectId) ?? 'Single' : 'Single'}</span>
+                  <span>{o.own ? (track.projectId ? projectNames.get(track.projectId) ?? 'Single' : 'Single') : o.sysName}</span>
                 </div>
               </div>
             );
@@ -679,6 +823,15 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
           </button>
         </div>
       </header>
+
+      {focusId !== 'me' && (
+        <div className="stage-where glass" role="status">
+          <span>{systems.find((x) => x.id === focusId)?.name}&rsquo;s orbit</span>
+          <button type="button" onClick={recenter}>
+            Back to my orbit
+          </button>
+        </div>
+      )}
 
       <div className="stage-zoom">
         <button type="button" className="glass glass-round stage-recenter" onClick={recenter} aria-label="Back to centre" title="Back to centre">
