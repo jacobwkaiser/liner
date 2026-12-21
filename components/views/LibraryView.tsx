@@ -91,32 +91,11 @@ export function LibraryView({
     <div className="view library-view">
       <header className="page-head">
         <div>
-          <span className="eyebrow">[{mode === 'starred' ? 'favourites' : 'your collection'}]</span>
-          {mode === 'starred' ? (
-            <h1>
-              The ones you <em>keep close.</em>
-            </h1>
-          ) : (
-            <h1>
-              Every track, <em>one place.</em>
-            </h1>
-          )}
+          <h1>{mode === 'starred' ? 'Starred' : 'Library'}</h1>
           <p className="page-lede">
-            {mode === 'starred'
-              ? `${pluralize(baseTracks.length, 'track')} you starred for quick access.`
-              : `${pluralize(baseTracks.length, 'track')} · ${formatLongDuration(sumDuration(baseTracks))} · Safe and private.`}
+            {pluralize(baseTracks.length, 'track')} · {formatLongDuration(sumDuration(baseTracks))}
           </p>
         </div>
-        {mode === 'library' && (
-          <div className="page-head-actions">
-            <button type="button" className="btn btn-outline" onClick={onRecord}>
-              <Mic size={16} /> Record
-            </button>
-            <button type="button" className="btn btn-primary" onClick={onUpload}>
-              <Upload size={16} /> Upload tracks
-            </button>
-          </div>
-        )}
       </header>
 
       <div className="library-toolbar">
@@ -125,7 +104,7 @@ export function LibraryView({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter by title, project, key, or note"
+            placeholder="Filter"
             aria-label="Filter tracks"
           />
           {query && (

@@ -42,7 +42,7 @@ export default function Workspace() {
   const [data, setData] = useState<LibraryData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [view, setView] = useState<View>('home');
+  const [view, setView] = useState<View>('library');
   const [projectId, setProjectId] = useState<string | null>(null);
   const [folderFilter, setFolderFilter] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -444,7 +444,7 @@ export default function Workspace() {
   else if (view === 'project') sectionLabel = activeProject?.title ?? 'Project';
   else if (view === 'activity') sectionLabel = 'Activity';
   else if (view === 'starred') sectionLabel = 'Starred';
-  else if (view === 'shares') sectionLabel = 'Share links';
+  else if (view === 'shares') sectionLabel = 'Shared';
   else if (view === 'trash') sectionLabel = 'Trash';
 
   const openNewProject = (defaultFolderId?: string | null) => {

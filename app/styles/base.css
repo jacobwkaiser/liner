@@ -525,9 +525,8 @@ p {
 }
 
 .side-item.is-active {
-  background: var(--ink);
-  color: var(--on-ink);
-  box-shadow: 0 8px 18px -12px rgba(20, 20, 17, 0.55);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .side-icon {
@@ -538,7 +537,7 @@ p {
 }
 
 .side-item.is-active .side-icon {
-  color: var(--lime);
+  color: var(--accent);
   opacity: 1;
 }
 
@@ -829,6 +828,7 @@ p {
 }
 
 .crumbs {
+  visibility: hidden;
   display: flex;
   align-items: center;
   gap: 9px;

@@ -13,23 +13,23 @@
 }
 
 .view h1 {
-  font-family: var(--font-serif);
-  font-weight: 400;
-  letter-spacing: -0.025em;
-  line-height: 0.95;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
 }
 
-.view h1 em {
-  font-style: italic;
+.view h1 em,
+.view h2 em {
+  font-style: normal;
 }
 
 .page-head h1 {
-  font-size: clamp(46px, 5.4vw, 76px);
-  margin: 12px 0 16px;
+  font-size: clamp(30px, 3.2vw, 40px);
+  margin: 0 0 6px;
 }
 
 .page-lede {
-  font-size: 16px;
+  font-size: 15px;
   color: var(--muted);
   max-width: 600px;
   line-height: 1.55;
@@ -1097,14 +1097,14 @@ button.activity-row:hover {
 .track-head,
 .track-row {
   display: grid;
-  grid-template-columns: 38px 42px minmax(0, 2.2fr) minmax(0, 1.05fr) 58px 46px 98px;
+  grid-template-columns: 38px 42px minmax(0, 2.2fr) minmax(0, 1.05fr) 56px 72px;
   align-items: center;
   column-gap: 12px;
 }
 
 .track-table.no-project .track-head,
 .track-table.no-project .track-row {
-  grid-template-columns: 38px 42px minmax(0, 1fr) 58px 46px 98px;
+  grid-template-columns: 38px 42px minmax(0, 1fr) 56px 72px;
 }
 
 .track-head {

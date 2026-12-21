@@ -94,7 +94,7 @@
   .track-table .track-row,
   .track-table.no-project .track-head,
   .track-table.no-project .track-row {
-    grid-template-columns: 38px 42px minmax(0, 1fr) 46px 98px;
+    grid-template-columns: 38px 42px minmax(0, 1fr) 72px;
     column-gap: 10px;
   }
 
@@ -232,6 +232,10 @@
   .crumb-root,
   .crumb-sep {
     display: none;
+  }
+
+  .crumbs {
+    visibility: visible;
   }
 
   .crumb-here {
