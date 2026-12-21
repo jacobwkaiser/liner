@@ -1,0 +1,19 @@
+# dependencies
+node_modules/
+
+# next.js build output
+.next/
+out/
+
+# env files (may contain secrets)
+.env
+.env*.local
+
+# typescript
+*.tsbuildinfo
+
+# macOS
+.DS_Store
+
+# logs
+npm-debug.log*
