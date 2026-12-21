@@ -48,9 +48,8 @@
 .palette-section-label {
   font-family: var(--font-mono);
   font-size: 9.5px;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--muted);
+  letter-spacing: 0;
+    color: var(--muted);
   padding: 11px 9px 6px;
 }
 
@@ -68,7 +67,7 @@
   padding: 10px 12px;
   border-radius: 14px;
   border: 1px solid var(--line);
-  background: #fffdf9;
+  background: var(--surface);
   text-align: left;
   transition: border-color 0.16s ease, background-color 0.16s ease;
 }
@@ -194,7 +193,7 @@
   height: 34px;
   border-radius: 50%;
   background: var(--ink);
-  color: var(--lime);
+  color: var(--on-ink);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -221,7 +220,7 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  color: #47463e;
+  color: var(--ink-2);
 }
 
 .palette-empty {
@@ -372,7 +371,7 @@
 }
 
 .drawer-wave-card {
-  background: #efebdf;
+  background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: 14px 15px 10px;
@@ -388,7 +387,7 @@
   font-family: var(--font-mono);
   font-size: 9.5px;
   color: var(--muted);
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
 }
 
 .drawer-wave-meta i {
@@ -421,9 +420,8 @@
 .unsaved-dot {
   font-family: var(--font-mono);
   font-size: 9px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #9a5d1a;
+  letter-spacing: 0;
+    color: #9a5d1a;
   background: #f7eedb;
   padding: 3px 8px;
   border-radius: 99px;
@@ -495,11 +493,11 @@
   padding: 10px;
   border-radius: 14px;
   border: 1px solid var(--line);
-  background: #fffdf9;
+  background: var(--surface);
 }
 
 .version-row.is-active {
-  background: #f0ecdf;
+  background: var(--surface-2);
   border-color: rgba(20, 20, 17, 0.17);
 }
 
@@ -508,7 +506,7 @@
   height: 32px;
   border-radius: 10px;
   background: var(--ink);
-  color: var(--lime);
+  color: var(--on-ink);
   font-family: var(--font-mono);
   font-size: 10px;
   display: flex;
@@ -519,7 +517,7 @@
 
 .version-row:not(.is-active) .version-badge {
   background: rgba(20, 20, 17, 0.08);
-  color: #4a4941;
+  color: var(--ink-2);
 }
 
 .version-copy {
@@ -562,12 +560,11 @@
 .active-version-pill {
   font-family: var(--font-mono);
   font-size: 8.5px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 4px 8px;
+  letter-spacing: 0;
+    padding: 4px 8px;
   border-radius: 99px;
   background: var(--ink);
-  color: var(--lime);
+  color: var(--on-ink);
 }
 
 .version-add-btn {
@@ -581,7 +578,7 @@
   border: 1px dashed var(--line-strong);
   font-size: 12.5px;
   font-weight: 600;
-  color: #4d4b43;
+  color: var(--ink-2);
   transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 
@@ -594,7 +591,7 @@
 .version-upload-box {
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: #fffdf9;
+  background: var(--surface);
   padding: 11px;
   display: flex;
   flex-direction: column;
@@ -651,7 +648,7 @@
   padding: 12px 13px;
   border-radius: 15px;
   border: 1px solid var(--line);
-  background: #fffdf9;
+  background: var(--surface);
   flex-wrap: wrap;
 }
 
@@ -675,6 +672,6 @@
 }
 
 .drawer-share-card.is-live {
-  background: #eff5ee;
+  background: var(--surface-2);
   border-color: rgba(47, 156, 122, 0.22);
 }

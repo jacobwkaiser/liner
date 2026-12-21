@@ -18,7 +18,7 @@
   width: min(100%, 1080px);
   min-height: 82px;
   background: #151511;
-  color: #f7f4ec;
+  color: var(--on-ink);
   border-radius: 26px;
   display: grid;
   grid-template-columns: minmax(180px, 1.05fr) minmax(280px, 1.5fr) minmax(150px, 0.9fr);
@@ -81,7 +81,7 @@
 .pd-title {
   font-size: 14px;
   font-weight: 650;
-  color: #fbf9f3;
+  color: var(--on-ink);
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
@@ -147,7 +147,7 @@ button.pd-title:hover {
   height: 42px;
   border-radius: 50%;
   background: var(--lime);
-  color: var(--ink);
+  color: var(--on-accent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -331,7 +331,7 @@ input[type='range']::-moz-range-thumb {
 }
 
 .wave-cream {
-  color: #f7f4ec;
+  color: var(--on-ink);
 }
 
 .wave-lime .wave-bar {
@@ -392,7 +392,7 @@ input[type='range']::-moz-range-thumb {
   width: min(1060px, 100%);
   max-height: calc(100vh - 44px);
   overflow-y: auto;
-  background: #f6f3ec;
+  background: var(--surface);
   border-radius: 32px;
   padding: 22px 30px 32px;
   box-shadow: 0 40px 100px -30px rgba(0, 0, 0, 0.65);
@@ -542,7 +542,7 @@ input[type='range']::-moz-range-thumb {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #55534b;
+  color: var(--ink-2);
   transition: background-color 0.16s ease, color 0.16s ease;
 }
 
@@ -560,7 +560,7 @@ input[type='range']::-moz-range-thumb {
   height: 64px;
   border-radius: 50%;
   background: var(--ink);
-  color: var(--lime);
+  color: var(--on-ink);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -634,7 +634,7 @@ input[type='range']::-moz-range-thumb {
 }
 
 .np-slider-label span {
-  color: #55534b;
+  color: var(--ink-2);
   font-weight: 560;
 }
 
@@ -666,7 +666,7 @@ input[type='range']::-moz-range-thumb {
 
 .np-loop-label {
   font-size: 12.5px;
-  color: #4f4d45;
+  color: var(--ink-2);
   line-height: 1.45;
   min-height: 36px;
   margin-bottom: 10px;
@@ -694,7 +694,7 @@ input[type='range']::-moz-range-thumb {
   height: 20px;
   border-radius: 50%;
   background: var(--ink);
-  color: var(--lime);
+  color: var(--on-ink);
   font-family: var(--font-mono);
   font-size: 9px;
   display: flex;
@@ -726,7 +726,7 @@ input[type='range']::-moz-range-thumb {
 }
 
 .np-note {
-  background: #ebe6d9;
+  background: var(--surface-2);
   border-radius: 16px;
   padding: 13px 15px;
   margin-bottom: 12px;
@@ -734,7 +734,7 @@ input[type='range']::-moz-range-thumb {
 
 .np-note p {
   font-size: 13px;
-  color: #45443c;
+  color: var(--ink-2);
   line-height: 1.55;
   margin-top: 5px;
   white-space: pre-wrap;
@@ -747,7 +747,7 @@ input[type='range']::-moz-range-thumb {
   flex-wrap: wrap;
   font-family: var(--font-mono);
   font-size: 9.5px;
-  letter-spacing: 0.03em;
+  letter-spacing: 0;
   color: var(--muted);
 }
 
