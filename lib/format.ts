@@ -152,11 +152,15 @@ export function formatPitch(semitones: number) {
 }
 
 export const COVER_OPTIONS = [
-  { src: '/covers/neon-hours.jpg', label: 'Chrome bloom' },
-  { src: '/covers/paper-rooms.jpg', label: 'Blue shadow' },
-  { src: '/covers/field-notes.jpg', label: 'Sea grass' },
-  { src: '/covers/after-party.jpg', label: 'Liquid chrome' },
-  { src: '/covers/loose.jpg', label: 'Cassette' },
+  { src: '/covers/red-gate.jpg', label: 'Red gate' },
+  { src: '/covers/fish-spiral.jpg', label: 'Fish spiral' },
+  { src: '/covers/evening-flowers.jpg', label: 'Evening flowers' },
+  { src: '/covers/peace-trees.jpg', label: 'Peace trees' },
+  { src: '/covers/skulls.jpg', label: 'Skulls' },
+  { src: '/covers/stained-glass.jpg', label: 'Stained glass' },
+  { src: '/covers/crescent-moon.jpg', label: 'Crescent moon' },
+  { src: '/covers/brick-arch.jpg', label: 'Brick arch' },
+  { src: '/covers/aurora.jpg', label: 'Aurora' },
 ];
 
 export const ACCEPTED_AUDIO =

@@ -325,7 +325,7 @@
 .drawer-cover {
   width: 116px;
   height: 116px;
-  border-radius: 18px;
+  border-radius: 0;
   object-fit: cover;
   flex-shrink: 0;
   background: var(--bg-deep);

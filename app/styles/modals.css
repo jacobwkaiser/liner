@@ -289,7 +289,7 @@
   width: 100%;
   aspect-ratio: 1;
   object-fit: cover;
-  border-radius: 10px;
+  border-radius: 0;
 }
 
 .cover-choice-label {
@@ -429,7 +429,7 @@
 .upload-cover-btn {
   width: 48px;
   height: 48px;
-  border-radius: 12px;
+  border-radius: 0;
   background: var(--surface-2);
   color: var(--muted);
   display: flex;

@@ -70,7 +70,7 @@ export function ShareModal({
   const track = targetType === 'track' ? data.tracks.find((t) => t.id === targetId && !t.deletedAt) ?? null : null;
   const parentProject = track?.projectId ? data.projects.find((p) => p.id === track.projectId) ?? null : null;
   const title = project?.title ?? track?.title ?? 'This item';
-  const artwork = project?.artwork ?? track?.artwork ?? '/covers/loose.jpg';
+  const artwork = project?.artwork ?? track?.artwork ?? '/covers/aurora.jpg';
   let subtitle = '';
   if (project) {
     const list = projectTracks(data.tracks, project);

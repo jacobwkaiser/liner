@@ -94,7 +94,7 @@ export async function POST(request: Request) {
     const peaks = cleanPeaks(info.peaks);
     const title = (typeof info.title === 'string' && info.title.trim()) || titleFromFilename(file.name);
     const audioUrl = `/api/media/${storedName}`;
-    let artwork = project?.artwork ?? '/covers/loose.jpg';
+    let artwork = project?.artwork ?? '/covers/aurora.jpg';
     const coverEntry = form.get(`cover_${i}`);
     if (coverEntry && typeof coverEntry !== 'string' && coverEntry.size > 0) {
       const coverExt = COVER_EXT[coverEntry.type];
