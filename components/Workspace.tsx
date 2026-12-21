@@ -8,6 +8,7 @@ import { cn, tracksForProject } from '@/lib/format';
 import type { Folder, LibraryData, SharePublic, Track } from '@/lib/types';
 import { useAudioPlayer } from '@/lib/useAudioPlayer';
 import type { ToastTone, View } from '@/lib/views';
+import { Logo } from './Logo';
 import { Modal } from './Modal';
 import { Player } from './Player';
 import { Sidebar } from './Sidebar';
@@ -398,13 +399,7 @@ export default function Workspace() {
     return (
       <div className="boot-screen">
         <div className="boot-mark">
-          <span className="logo-mark" aria-hidden="true">
-            <i style={{ height: '38%' }} />
-            <i style={{ height: '72%' }} />
-            <i style={{ height: '52%' }} />
-            <i style={{ height: '88%' }} />
-            <b />
-          </span>
+          <Logo />
         </div>
         <p className="eyebrow">[ opening your studio ]</p>
         <Loader2 size={20} className="spin" />

@@ -41,13 +41,14 @@ function orbitPoint(o: Orbit, th: number): [number, number, number] {
 const INTRO = { stackAt: 1100, pop: 280, hold: 320, fly: 1150, spread: 350 };
 let introPlayed = false; // play once per page load, not every time you come back home
 
-const SHUFFLE_GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789&%$#@+*';
+const SHUFFLE_GLYPHS = 'abcdefghijklmnopqrstuvwxyz0123456789&%$#@+*';
 const randomGlyph = () => SHUFFLE_GLYPHS[Math.floor(Math.random() * SHUFFLE_GLYPHS.length)];
 
-/** The name scrambles for a moment, then settles letter by letter. */
+/** The name scrambles for a moment, settles letter by letter, then turns into the orbit logo. */
 function ShuffleWord({ leaving }: { leaving: boolean }) {
-  const final = 'LINER';
+  const final = 'orbit';
   const [text, setText] = useState(() => final.replace(/./g, randomGlyph));
+  const [resolved, setResolved] = useState(false);
   const [stacking, setStacking] = useState(false);
 
   useEffect(() => {
@@ -59,6 +60,7 @@ function ShuffleWord({ leaving }: { leaving: boolean }) {
         .map((ch, i) => (t > 380 + i * 110 ? ch : randomGlyph()))
         .join('');
       setText(next);
+      if (next === final) setResolved(true);
       if (t > INTRO.stackAt - 150) setStacking(true);
       if (next === final && t > 1000) window.clearInterval(id);
     }, 55);
@@ -66,8 +68,13 @@ function ShuffleWord({ leaving }: { leaving: boolean }) {
   }, []);
 
   return (
-    <div className={cn('stage-intro-word', stacking && 'is-stacking', leaving && 'is-leaving')} aria-hidden="true">
-      {text}
+    <div
+      className={cn('stage-intro-word', resolved && 'is-resolved', stacking && 'is-stacking', leaving && 'is-leaving')}
+      aria-hidden="true"
+    >
+      <span className="stage-intro-text">{text}</span>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="stage-intro-logo" src="/orbit-logo.png" alt="" draggable={false} />
     </div>
   );
 }
@@ -655,7 +662,7 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
       <SpaceGrainOverlay />
 
       <header className="stage-top">
-        <Logo />
+        <Logo light />
         <div className="stage-tools">
           <button type="button" className="glass glass-round" onClick={() => setSearchOpen(true)} aria-label="Search tracks" title="Search">
             <Search size={17} />

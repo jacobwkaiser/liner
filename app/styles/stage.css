@@ -74,10 +74,8 @@
   gap: 10px;
 }
 
-.stage-top .logo-word {
-  font-size: 26px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+.stage-top .logo-img {
+  height: 32px;
 }
 
 .stage-center {
@@ -470,20 +468,50 @@
   left: 50%;
   top: 50%;
   z-index: 5;
+  display: grid;
+  place-items: center;
+  width: clamp(250px, 36vw, 480px);
   transform: translate(-50%, -50%);
-  font-size: clamp(34px, 4.4vw, 68px);
-  font-weight: 500;
-  line-height: 1;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-  color: var(--ink);
   pointer-events: none;
   user-select: none;
-  transition: letter-spacing 1700ms var(--ease), opacity 500ms ease;
+  transition: opacity 500ms ease;
 }
 
-.stage-intro-word.is-stacking {
-  letter-spacing: 0.2em;
+/* the scrambling letters, then the logo takes their place */
+.stage-intro-text,
+.stage-intro-logo {
+  grid-area: 1 / 1;
+  transition: opacity 520ms var(--ease), transform 1700ms var(--ease), filter 520ms var(--ease);
+}
+
+.stage-intro-text {
+  font-size: clamp(76px, 13vw, 190px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.stage-intro-logo {
+  width: 100%;
+  height: auto;
+  opacity: 0;
+  filter: blur(6px);
+}
+
+.stage-intro-word.is-resolved .stage-intro-text {
+  opacity: 0;
+  filter: blur(6px);
+}
+
+.stage-intro-word.is-resolved .stage-intro-logo {
+  opacity: 1;
+  filter: none;
+}
+
+.stage-intro-word.is-stacking .stage-intro-logo {
+  transform: scale(1.05);
 }
 
 .stage-intro-word.is-leaving {

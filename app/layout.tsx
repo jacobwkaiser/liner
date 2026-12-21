@@ -10,7 +10,7 @@ import './styles/stage.css';
 import './styles/responsive.css';
 
 export const metadata: Metadata = {
-  title: 'liner',
+  title: 'orbit',
   description: 'A private home for your unreleased music.',
 };
 

@@ -140,6 +140,12 @@ p {
 }
 
 /* Logo */
+.logo-img {
+  display: block;
+  height: 30px;
+  width: auto;
+}
+
 .logo {
   display: inline-flex;
   align-items: center;
