@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle, Check, FileAudio, Loader2, Music2, Upload, X } from 'lucide-react';
+import { AlertCircle, Check, ImagePlus, Loader2, Music2, Upload, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { analyzeAudio } from '@/lib/audio';
 import { apiUpload, errorMessage } from '@/lib/client';
@@ -24,7 +24,12 @@ type UploadItem = {
   duration: number;
   peaks: number[];
   error?: string;
+  cover?: File;
+  coverUrl?: string;
 };
+
+const COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const MAX_COVER_BYTES = 8 * 1024 * 1024;
 
 type UploadModalProps = {
   data: LibraryData;
@@ -54,6 +59,10 @@ export function UploadModal({
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const coverInputRef = useRef<HTMLInputElement>(null);
+  const coverTargetRef = useRef<string | null>(null);
+  const itemsRef = useRef<UploadItem[]>([]);
+  itemsRef.current = items;
   const counterRef = useRef(0);
 
   const addFiles = useCallback((incoming: File[]) => {
@@ -120,7 +129,59 @@ export function UploadModal({
     if (dropped.length) addFiles(dropped);
   };
 
-  const removeItem = (id: string) => setItems((prev) => prev.filter((x) => x.id !== id));
+  const removeItem = (id: string) =>
+    setItems((prev) => {
+      const gone = prev.find((x) => x.id === id);
+      if (gone?.coverUrl) URL.revokeObjectURL(gone.coverUrl);
+      return prev.filter((x) => x.id !== id);
+    });
+
+  // Free any cover previews when the dialog closes.
+  useEffect(
+    () => () => {
+      itemsRef.current.forEach((x) => {
+        if (x.coverUrl) URL.revokeObjectURL(x.coverUrl);
+      });
+    },
+    [],
+  );
+
+  const chooseCover = (itemId: string) => {
+    coverTargetRef.current = itemId;
+    coverInputRef.current?.click();
+  };
+
+  const setCover = (file: File | undefined) => {
+    const target = coverTargetRef.current;
+    coverTargetRef.current = null;
+    if (!file || !target) return;
+    if (!COVER_TYPES.includes(file.type)) {
+      setNotice('Cover art must be a JPG, PNG, WebP or GIF image.');
+      return;
+    }
+    if (file.size > MAX_COVER_BYTES) {
+      setNotice('Cover art must be 8 MB or smaller.');
+      return;
+    }
+    setNotice(null);
+    const url = URL.createObjectURL(file);
+    setItems((prev) =>
+      prev.map((x) => {
+        if (x.id !== target) return x;
+        if (x.coverUrl) URL.revokeObjectURL(x.coverUrl);
+        return { ...x, cover: file, coverUrl: url };
+      }),
+    );
+  };
+
+  const clearCover = (itemId: string) =>
+    setItems((prev) =>
+      prev.map((x) => {
+        if (x.id !== itemId) return x;
+        if (x.coverUrl) URL.revokeObjectURL(x.coverUrl);
+        return { ...x, cover: undefined, coverUrl: undefined };
+      }),
+    );
 
   const analyzing = items.some((i) => i.status === 'analyzing');
   const allReady = items.length > 0 && items.every((i) => i.status === 'ready');
@@ -137,6 +198,9 @@ export function UploadModal({
     if (!canUpload) return;
     const form = new FormData();
     items.forEach((item) => form.append('files', item.file, item.file.name));
+    items.forEach((item, index) => {
+      if (item.cover) form.append(`cover_${index}`, item.cover, item.cover.name);
+    });
     form.append(
       'meta',
       JSON.stringify(
@@ -244,6 +308,18 @@ export function UploadModal({
         />
       </div>
 
+      <input
+        ref={coverInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        className="sr-only"
+        tabIndex={-1}
+        onChange={(e) => {
+          setCover(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
+
       {notice ? (
         <div className="inline-notice">
           <AlertCircle size={15} />
@@ -255,13 +331,32 @@ export function UploadModal({
         <div className="upload-list">
           <div className="upload-list-head">
             <span className="eyebrow">[ ready to upload ]</span>
-            {analyzing ? <span className="muted">Reading waveforms…</span> : <span className="muted">Titles are editable</span>}
+            {analyzing ? <span className="muted">Reading waveforms…</span> : <span className="muted">Titles and covers are editable</span>}
           </div>
           {items.map((item) => (
             <div className="upload-item" key={item.id}>
-              <span className="upload-item-icon">
-                <FileAudio size={18} />
-              </span>
+              <div className="upload-cover">
+                <button
+                  type="button"
+                  className="upload-cover-btn"
+                  onClick={() => chooseCover(item.id)}
+                  disabled={uploading}
+                  aria-label={item.coverUrl ? `Change cover art for ${item.title}` : `Add cover art for ${item.title}`}
+                  title={item.coverUrl ? 'Change cover art' : 'Add cover art'}
+                >
+                  {item.coverUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={item.coverUrl} alt="" />
+                  ) : (
+                    <ImagePlus size={20} />
+                  )}
+                </button>
+                {item.coverUrl && !uploading && (
+                  <button type="button" className="upload-cover-clear" onClick={() => clearCover(item.id)} aria-label="Remove cover art">
+                    <X size={11} />
+                  </button>
+                )}
+              </div>
               <div className="upload-item-main">
                 <input
                   className="upload-title-input"
