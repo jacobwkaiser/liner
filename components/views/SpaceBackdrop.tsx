@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 
 type Star = {
   x: number;
@@ -21,6 +21,7 @@ const TINTS = ['255,255,255', '255,255,255', '195,212,255', '255,226,204'];
  * a dark vignette and heavy film grain. Everything sits behind the covers.
  */
 export function SpaceBackdrop() {
+  const warp = useId();
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -118,13 +119,13 @@ export function SpaceBackdrop() {
   return (
     <div className="space" aria-hidden="true">
       <svg className="space-defs" width="0" height="0" focusable="false">
-        <filter id="space-warp" x="-10%" y="-10%" width="120%" height="120%">
+        <filter id={warp} x="-10%" y="-10%" width="120%" height="120%">
           <feTurbulence type="fractalNoise" baseFrequency="0.0045 0.0085" numOctaves="3" seed="11" result="noise" />
           <feDisplacementMap in="SourceGraphic" in2="noise" scale="130" xChannelSelector="R" yChannelSelector="G" />
         </filter>
       </svg>
       <div className="space-nebula">
-        <div className="space-nebula-inner" />
+        <div className="space-nebula-inner" style={{ filter: `url(#${warp})` }} />
       </div>
       <canvas ref={canvasRef} className="space-stars" />
       <div className="space-vignette" />

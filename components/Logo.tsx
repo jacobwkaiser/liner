@@ -6,10 +6,14 @@ import { cn } from '@/lib/format';
  */
 export function Logo({
   onClick,
+  popoverTarget,
+  label = 'orbit home',
   className,
   light = false,
 }: {
   onClick?: () => void;
+  popoverTarget?: string;
+  label?: string;
   className?: string;
   light?: boolean;
 }) {
@@ -23,15 +27,15 @@ export function Logo({
       <img className="logo-img" src="/orbit-logo.png" alt="" draggable={false} />
     </picture>
   );
-  if (onClick) {
+  if (onClick || popoverTarget) {
     return (
-      <button type="button" onClick={onClick} className={cn('logo', className)} aria-label="orbit home">
+      <button type="button" onClick={onClick} popoverTarget={popoverTarget} className={cn('logo', className)} aria-label={label}>
         {inner}
       </button>
     );
   }
   return (
-    <a href="/" className={cn('logo', className)} aria-label="orbit home">
+    <a href="/" className={cn('logo', className)} aria-label={label}>
       {inner}
     </a>
   );

@@ -6,11 +6,12 @@ import { apiAction, apiLibrary, errorMessage } from '@/lib/client';
 import { copyToClipboard } from '@/lib/clipboard';
 import { FRIEND_TRACKS } from '@/lib/friends';
 import { cn, tracksForProject } from '@/lib/format';
+import { readProfiles, saveProfiles, type Profile, type Profiles } from '@/lib/profiles';
 import type { Folder, LibraryData, SharePublic, Track } from '@/lib/types';
 import { useAudioPlayer } from '@/lib/useAudioPlayer';
 import type { ToastTone, View } from '@/lib/views';
-import { Logo } from './Logo';
 import { Modal } from './Modal';
+import { Onboarding } from './Onboarding';
 import { Player } from './Player';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
@@ -40,7 +41,14 @@ type ConfirmState = {
 type ToastItem = { id: string; message: string; tone: ToastTone };
 
 export default function Workspace() {
-  const [data, setData] = useState<LibraryData | null>(null);
+  const [library, setData] = useState<LibraryData | null>(null);
+  const [profiles, setProfiles] = useState<Profiles | null>(null);
+  const [entry, setEntry] = useState<'reveal' | 'tour' | 'ready'>('ready');
+  const profile = profiles?.saved.find((p) => p.handle === profiles.active);
+  const data = useMemo(() => library && profile
+    ? { ...library, user: { ...library.user, ...profile } }
+    : library, [library, profile]);
+  const inStudio = !!profile && entry === 'ready';
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [view, setView] = useState<View>('stage');
@@ -87,8 +95,19 @@ export default function Workspace() {
   }, []);
 
   useEffect(() => {
+    setProfiles(readProfiles());
     void load();
   }, [load]);
+
+  const enter = ({ name, handle, email }: Profile, signingUp: boolean) => {
+    if (!profiles) return;
+    const saved = profiles.saved.filter((p) => p.handle !== handle);
+    const next = { saved: [...saved, { name, handle, email }], active: handle };
+    if (!saveProfiles(next)) notify('Storage is off. This profile will only last until you reload.', 'error');
+    setProfiles(next);
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setEntry(signingUp ? (reduce ? 'tour' : 'reveal') : 'ready');
+  };
 
   // friends' demo tracks are playable too, so tapping one in the galaxy just plays it
   const tracks = useMemo(() => [...(data?.tracks ?? []), ...FRIEND_TRACKS], [data]);
@@ -324,6 +343,7 @@ export default function Workspace() {
 
   // Keyboard shortcuts: ⌘K / Ctrl+K opens search, space toggles playback when nothing is focused.
   useEffect(() => {
+    if (!inStudio) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         // The home screen has its own small search; don't open the old palette on top of it.
@@ -344,10 +364,11 @@ export default function Workspace() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [player]);
+  }, [player, inStudio]);
 
   // Drop audio files anywhere in the app to open the upload preview.
   useEffect(() => {
+    if (!inStudio) return;
     let depth = 0;
     const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
     const overlayOpen = () =>
@@ -395,21 +416,17 @@ export default function Workspace() {
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
     };
-  }, [view, projectId, folderFilter]);
+  }, [view, projectId, folderFilter, inStudio]);
 
-  if (loading) {
+  if (loading || !profiles) {
     return (
-      <div className="boot-screen">
-        <div className="boot-mark">
-          <Logo />
-        </div>
-        <p className="eyebrow">[ opening your studio ]</p>
+      <div className="stage entry-loading" role="status" aria-label="Opening orbit">
         <Loader2 size={20} className="spin" />
       </div>
     );
   }
 
-  if (!data) {
+  if (!data || !library) {
     return (
       <div className="boot-screen">
         <span className="boot-error-icon">
@@ -474,6 +491,16 @@ export default function Workspace() {
     viewNode = (
       <StageView
         data={data}
+        arriving={entry === 'reveal'}
+        touring={entry === 'tour'}
+        onTourChange={(active) => setEntry(active ? 'tour' : 'ready')}
+        onLogOut={() => {
+          if (!saveProfiles({ ...profiles, active: null }) && readProfiles().active) {
+            notify('Could not save your logout in this browser.', 'error');
+            return;
+          }
+          window.location.reload();
+        }}
         currentId={player.currentId}
         isPlaying={player.isPlaying}
         onAddTrack={() => setUploadModal({ key: Date.now() })}
@@ -571,6 +598,15 @@ export default function Workspace() {
 
   return (
     <div className="app-shell">
+      {(!profile || entry === 'reveal') && (
+        <Onboarding
+          saved={profiles.saved}
+          demo={library.user}
+          arriving={entry === 'reveal'}
+          onEnter={enter}
+          onFinish={() => setEntry('tour')}
+        />
+      )}
       {view !== 'stage' && <Sidebar
         data={data}
         view={view}
@@ -594,7 +630,7 @@ export default function Workspace() {
         />
       )}
 
-      {view === 'stage' && viewNode}
+      {view === 'stage' && profile && viewNode}
 
       {view !== 'stage' && <div className="app-main">
         <Topbar
@@ -616,7 +652,7 @@ export default function Workspace() {
         </main>
       </div>}
 
-      <Player
+      {inStudio && <Player
         player={player}
         projects={activeProjects}
         expanded={playerOpen}
@@ -624,7 +660,7 @@ export default function Workspace() {
         onToggleFavorite={toggleFavorite}
         onOpenTrack={openTrack}
         onShareTrack={shareTrack}
-      />
+      />}
       <audio ref={player.audioRef} preload="metadata" className="app-audio" />
 
       {drawerTrack && (

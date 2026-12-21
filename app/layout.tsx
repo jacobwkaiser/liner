@@ -7,6 +7,8 @@ import './styles/modals.css';
 import './styles/drawer.css';
 import './styles/public.css';
 import './styles/stage.css';
+import './styles/onboarding.css';
+import './styles/tour.css';
 import './styles/responsive.css';
 
 export const metadata: Metadata = {

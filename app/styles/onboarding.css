@@ -1,0 +1,392 @@
+.entry-loading,
+.entry-scroll {
+  display: grid;
+  place-items: center;
+}
+
+.entry {
+  z-index: 2;
+  /* Only the form may scroll. Focus must not pan the enlarged orbital artwork
+     and take the logo's viewport-relative launch point with it. */
+  overflow: clip;
+  background: transparent;
+}
+
+.entry-sky,
+.entry-orbits,
+.entry-scroll,
+.entry-skip {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.entry-sky {
+  overflow: clip;
+  background: var(--stage-bg);
+  pointer-events: none;
+}
+
+.entry .space {
+  opacity: .58;
+  transition: opacity 500ms var(--ease);
+}
+
+.entry.is-welcome .space {
+  opacity: 1;
+}
+
+.entry .space-grain-mask {
+  opacity: .38;
+}
+
+.entry .space-nebula {
+  opacity: .8;
+}
+
+.entry-orbits {
+  opacity: .42;
+  transition: transform 900ms var(--ease), opacity 500ms var(--ease);
+  transform: scale(1.3);
+}
+
+.is-welcome .entry-orbits {
+  opacity: 1;
+  transform: none;
+}
+
+.entry-lights {
+  filter: drop-shadow(0 0 4px var(--ink)) drop-shadow(0 0 14px var(--ink-2));
+}
+
+.entry-scroll {
+  overflow-y: auto;
+  padding: 84px 24px;
+}
+
+.entry-welcome {
+  display: flex;
+  align-items: center;
+  gap: clamp(52px, 7vw, 118px);
+}
+
+.entry-welcome img {
+  width: clamp(300px, 32vw, 530px);
+  height: auto;
+}
+
+.entry-actions {
+  display: grid;
+  gap: 12px;
+  width: clamp(192px, 16vw, 240px);
+}
+
+.entry-button,
+.entry-field,
+.entry-account {
+  background: var(--glass-bg);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+
+.entry-button {
+  height: 52px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 560;
+  letter-spacing: -.02em;
+}
+
+.entry-button.primary,
+.entry-field button {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.entry .stage-top {
+  height: 38px;
+}
+
+.entry-mark,
+.entry-mark .logo {
+  display: block;
+  position: relative;
+  height: 32px;
+}
+
+.entry-panel {
+  width: min(100%, 390px);
+  min-width: 0;
+}
+
+.entry-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.entry-progress {
+  display: flex;
+  gap: 5px;
+}
+
+.entry-progress span {
+  width: 22px;
+  height: 3px;
+  background: var(--line-strong);
+  border-radius: 3px;
+  transition: background-color var(--t-base) ease;
+}
+
+.entry-progress .filled {
+  background: var(--ink);
+}
+
+.entry-page {
+  animation: stage-fade-in var(--t-base) var(--ease);
+}
+
+.entry-page h1 {
+  font-size: clamp(28px, 6vw, 36px);
+  font-weight: 560;
+  line-height: 1.15;
+  letter-spacing: -.045em;
+  margin-bottom: 22px;
+}
+
+.entry-page p {
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 14px 0;
+  text-wrap: pretty;
+}
+
+.entry-field {
+  display: flex;
+  align-items: center;
+  padding: 8px 8px 8px 20px;
+  border-radius: 999px;
+  font-size: 17px;
+  transition: box-shadow var(--t-base) ease;
+}
+
+.entry-field:focus-within {
+  box-shadow: inset 0 0 0 1px var(--muted);
+}
+
+.entry-field input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  padding: 0 8px 0 0;
+  margin: 0;
+  outline: none;
+  background: transparent;
+  caret-color: var(--accent);
+}
+
+.entry-field input::placeholder,
+.entry-field span {
+  color: var(--muted);
+}
+
+.entry-back,
+.entry-field button,
+.entry-account span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.entry-back,
+.entry-account span {
+  background: var(--line);
+}
+
+.entry-account {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding: 12px 20px 12px 12px;
+  border-radius: var(--radius-lg);
+}
+
+.entry-account strong {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.entry-account small,
+.stage-profile span {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.entry-link,
+.stage-profile button {
+  min-height: 44px;
+  font-weight: 550;
+}
+
+.entry-link {
+  display: block;
+  margin: auto;
+}
+
+.stage-profile {
+  position: fixed;
+  inset: calc(var(--stage-top) + 50px) auto auto var(--stage-left);
+  margin: 0;
+  width: 220px;
+  padding: 18px 18px 4px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+
+.stage-profile button {
+  width: 100%;
+  margin-top: 12px;
+  text-align: left;
+  border-top: 1px solid var(--line);
+}
+
+.entry button {
+  transition: transform var(--t-fast) var(--ease), background-color var(--t-fast) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .entry button:not(.entry-skip):hover {
+    transform: scale(1.025);
+  }
+
+  .entry-button:not(.primary):hover,
+  .entry-back:hover,
+  .entry-account:hover {
+    background: var(--line-strong);
+  }
+
+  .stage-profile button:hover {
+    color: var(--ink-2);
+  }
+}
+
+@media (max-width: 700px) {
+  .entry-welcome {
+    flex-direction: column;
+    gap: 40px;
+    width: min(100%, 320px);
+    min-width: 0;
+  }
+
+  .entry-welcome img {
+    width: min(72vw, 300px);
+  }
+
+  .entry-actions {
+    width: min(100%, 244px);
+  }
+}
+
+/* Fly for 1.1s, hold the complete wordmark for 1.5s, then fade to the dot.
+   Both layers use the same cue so the live sun and its seed stay in sync. */
+.is-launching,
+.is-arriving {
+  --night-at: 2600ms;
+}
+
+.entry-skip {
+  z-index: 30;
+  outline: none;
+}
+
+.is-launching .entry-sky {
+  animation: entry-night 2500ms var(--night-at) both;
+}
+
+@keyframes entry-night {
+  0% { opacity: 1; }
+  28%, 100% { opacity: 0; }
+}
+
+.is-launching .entry-scroll {
+  animation: entry-out var(--t-base) ease both;
+}
+
+@keyframes entry-out {
+  to { opacity: 0; }
+}
+
+/* Measured from orbit-logo.png (873 × 341), the dot is centred at (125.5, 216.5).
+   Scale about that point, not the middle of the word. */
+.is-launching .entry-mark {
+  --dot-x: 14.38%;
+  --dot-y: 63.49%;
+  transform-origin: var(--dot-x) var(--dot-y);
+  animation: entry-center 1100ms var(--ease-in-out) both;
+}
+
+@keyframes entry-center {
+  to {
+    transform: translate(
+      calc(50vw - var(--stage-left) - var(--dot-x)),
+      calc(50dvh - var(--stage-top) - 3px - var(--dot-y))
+    ) scale(2.1);
+  }
+}
+
+.is-launching .entry-mark .logo {
+  animation: entry-out 500ms calc(var(--night-at) + 200ms) ease both;
+}
+
+.is-launching .entry-mark::before {
+  content: '';
+  position: absolute;
+  left: var(--dot-x);
+  top: var(--dot-y);
+  width: 5.7px;
+  height: 5.7px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--orbit-dot);
+  animation: entry-out var(--t-base) calc(var(--night-at) + 1020ms) ease both;
+}
+
+/* The live Add track sun starts at the dot's 12px diameter, compensating
+   for the camera scale already applied to its parent on small screens. */
+.is-arriving .stage-sun:not(.is-friend) {
+  animation: entry-ignite 1100ms calc(var(--night-at) + 900ms) var(--ease-in-out) both;
+}
+
+@keyframes entry-ignite {
+  0% { transform: scale(calc(.1 * var(--inv))); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+.is-arriving :is(.space, .space-grain-mask.is-top, .stage-rings, .stage-item, .stage-sun.is-friend) {
+  animation: stage-fade-in 900ms calc(var(--night-at) + 1500ms) ease backwards;
+}
+
+.is-arriving :is(.stage-top, .stage-zoom, .stage-sun svg, .stage-sun-label) {
+  animation: stage-fade-in 700ms calc(var(--night-at) + 1800ms) ease backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entry-orbits,
+  .entry button:hover {
+    transform: none !important;
+  }
+}

@@ -1,15 +1,21 @@
 'use client';
 
-import { LayoutGrid, Orbit, Pause, Play, Plus, Search, ZoomIn, ZoomOut, LocateFixed } from 'lucide-react';
+import { LayoutGrid, Link2, Orbit, Pause, Play, Plus, Search, ZoomIn, ZoomOut, LocateFixed } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/format';
 import { FRIENDS } from '@/lib/friends';
 import type { LibraryData } from '@/lib/types';
 import { Logo } from '../Logo';
+import { OrbitTour } from './OrbitTour';
 import { SpaceBackdrop, SpaceGrainOverlay } from './SpaceBackdrop';
+import { createTourCamera, type TourStop } from './tourCamera';
 
 type StageViewProps = {
   data: LibraryData;
+  arriving: boolean;
+  touring: boolean;
+  onTourChange: (active: boolean) => void;
+  onLogOut: () => void;
   currentId: string | null;
   isPlaying: boolean;
   onAddTrack: () => void;
@@ -118,10 +124,13 @@ function gridLayout(width: number, count: number) {
   };
 }
 
-export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack, onPlayTrack }: StageViewProps) {
+export function StageView({ data, arriving, touring, onTourChange, onLogOut, currentId, isPlaying, onAddTrack, onOpenTrack, onPlayTrack }: StageViewProps) {
   const [mode, setMode] = useState<'orbit' | 'grid'>('orbit');
+  const locked = arriving || touring;
+  const [tourIndex, setTourIndex] = useState(0);
+  const [readyStop, setReadyStop] = useState<TourStop | null>(null);
   const [introPhase, setIntroPhase] = useState<'play' | 'fly' | 'done'>(() =>
-    introPlayed || (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    locked || introPlayed || (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
       ? 'done'
       : 'play',
   );
@@ -201,6 +210,19 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
     [systems],
   );
 
+  // Follow two real covers, prioritising larger artwork. An empty library can
+  // still tour the sun, friends and the flight home.
+  const examples = useMemo(() => {
+    const [play, share] = orbits.filter((o) => o.own).sort((a, b) => b.size - a.size);
+    return { play, share: share ?? play };
+  }, [orbits]);
+  const stops: TourStop[] = examples.play
+    ? ['sun', 'play', 'share', 'friends', 'home']
+    : ['sun', 'friends', 'home'];
+  const stop = touring ? stops[tourIndex] : null;
+  const stopRef = useRef(stop);
+  stopRef.current = stop;
+
   // One animation loop moves every cover between its orbit position and its grid cell.
   useEffect(() => {
     const scroller = scrollRef.current;
@@ -211,6 +233,8 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
     let progress = modeRef.current === 'grid' ? 1 : 0; // 0 = orbit, 1 = grid
     let last = performance.now();
     const start = last;
+    const tourCamera = createTourCamera(D0);
+    let shown: TourStop | null = null;
     let canvasH = 0;
     let raf = 0;
 
@@ -218,10 +242,14 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
     const per = Math.min(100, 900 / Math.max(n, 1));
     const flyAt = INTRO.stackAt + Math.max(n - 1, 0) * per + INTRO.pop + INTRO.hold;
     const endAt = flyAt + INTRO.fly + INTRO.spread;
-    let introOn = !reduce && !introPlayed && n > 0;
+    // The first visit's logo-to-sun reveal already starts in the 'done' phase.
+    let introOn = !reduce && introPhaseRef.current !== 'done' && n > 0;
     let introStart = performance.now();
     let flyStarted = false;
-    if (!introOn) setIntroPhase('done');
+    if (!introOn) {
+      introPlayed = true;
+      setIntroPhase('done');
+    }
 
     const frame = (now: number) => {
       const dt = now - last;
@@ -234,22 +262,22 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
       const time = reduce ? 0 : (now - start) / 1000;
 
       const zoom = zoomRef.current;
-      const foc = focusRef.current;
+      const manualFocus = focusRef.current;
       if (modeRef.current === 'grid' || introOn) {
         zoom.target = 0;
-        if (foc.sys !== 0) {
-          foc.sys = 0;
+        if (manualFocus.sys !== 0) {
+          manualFocus.sys = 0;
           setFocusId('me');
         }
       }
-      zoom.tau = now < foc.flyUntil ? 420 : 130;
+      zoom.tau = now < manualFocus.flyUntil ? 420 : 130;
       zoom.cur = reduce ? zoom.target : zoom.cur + (zoom.target - zoom.cur) * (1 - Math.exp(-dt / zoom.tau));
       // the camera's centre glides to the sun of the system you are visiting
-      const fp = systems[foc.sys].pos;
+      const fp = systems[manualFocus.sys].pos;
       const fk = reduce ? 1 : 1 - Math.exp(-dt / 420);
-      foc.x += (fp[0] - foc.x) * fk;
-      foc.y += (fp[1] - foc.y) * fk;
-      foc.z += (fp[2] - foc.z) * fk;
+      manualFocus.x += (fp[0] - manualFocus.x) * fk;
+      manualFocus.y += (fp[1] - manualFocus.y) * fk;
+      manualFocus.z += (fp[2] - manualFocus.z) * fk;
       const cam = camRef.current;
       if (!cam.dragging && (Math.abs(cam.vy) > 1e-6 || Math.abs(cam.vp) > 1e-6)) {
         cam.ty += cam.vy * dt;
@@ -262,12 +290,37 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
       const ca = reduce ? 1 : 1 - Math.exp(-dt / 90);
       cam.yaw += (cam.ty - cam.yaw) * ca;
       cam.pitch += (cam.tp - cam.pitch) * ca;
+      const w = scroller.clientWidth;
+      const h = scroller.clientHeight;
+      const vs = Math.min(1.3, Math.max(0.42, Math.min(w / 1280, h / 760)));
+      const distance = D0 * Math.exp(-0.55 * zoom.cur);
+      const destination = stopRef.current;
+      const subject = destination === 'play' || destination === 'share' ? examples[destination] : null;
+      const system = destination === 'friends' ? 1 : 0;
+      const shot = tourCamera(
+        destination, now, { ...manualFocus, yaw: cam.yaw, pitch: cam.pitch, distance, framing: 0 },
+        reduce, w, h, vs,
+        (lead) => subject
+          ? { position: orbitPoint(subject, subject.theta0 + time * subject.omega - lead * 1.3), size: subject.size }
+          : { position: systems[system].pos, size: SUN },
+      );
+      const attention = shot?.attention;
+      const highlighted = attention === 'play' || attention === 'share' ? examples[attention] : null;
+      const ready = shot?.ready ? destination : null;
+      if (ready !== shown) {
+        shown = ready;
+        setReadyStop(ready);
+      }
+      const foc = shot ?? manualFocus;
+      const { yaw, pitch } = shot ?? cam;
+      const D = shot?.distance ?? distance;
       const stageEl = scroller.parentElement;
-      stageEl?.style.setProperty('--zoom', Math.min(3, Math.max(-1, zoom.cur)).toFixed(3));
-      stageEl?.style.setProperty('--panx', (Math.sin(cam.yaw) * 600).toFixed(1));
-      stageEl?.style.setProperty('--pany', ((cam.pitch - PITCH0) * 500).toFixed(1));
+      const skyZoom = shot ? Math.log(D0 / D) / 0.55 : zoom.cur;
+      stageEl?.style.setProperty('--zoom', Math.min(3, Math.max(-1, skyZoom)).toFixed(3));
+      stageEl?.style.setProperty('--panx', (Math.sin(yaw) * 600).toFixed(1));
+      stageEl?.style.setProperty('--pany', ((pitch - PITCH0) * 500).toFixed(1));
       if (stageEl) {
-        const off = foc.sys !== 0 || Math.abs(zoom.target) > 0.05 || Math.abs(Math.sin(cam.ty / 2)) > 0.01 || Math.abs(cam.tp - PITCH0) > 0.02;
+        const off = manualFocus.sys !== 0 || Math.abs(zoom.target) > 0.05 || Math.abs(Math.sin(cam.ty / 2)) > 0.01 || Math.abs(cam.tp - PITCH0) > 0.02;
         stageEl.dataset.off = off ? '1' : '0';
       }
 
@@ -289,8 +342,6 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
         }
       }
 
-      const w = scroller.clientWidth;
-      const h = scroller.clientHeight;
       const grid = gridLayout(w, orbits.length);
       const wantH = progress > 0 || modeRef.current === 'grid' ? Math.max(h, grid.height) : h;
       if (wantH !== canvasH) {
@@ -299,18 +350,16 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
       }
       if (progress === 0 && scroller.scrollTop !== 0) scroller.scrollTop = 0;
 
-      const cx = w / 2;
-      const cy = h / 2;
+      const cx = w / 2 + (shot?.offsetX ?? 0);
+      const cy = h / 2 + (shot?.offsetY ?? 0);
       const gs = grid.size / BASE;
 
       // Camera: orbit around the sun (the origin), looking at it from distance D.
-      const vs = Math.min(1.3, Math.max(0.42, Math.min(w / 1280, h / 760)));
       const F = 80 * D0 * vs;
-      const D = D0 * Math.exp(-0.55 * zoom.cur);
-      const sinY = Math.sin(cam.yaw);
-      const cosY = Math.cos(cam.yaw);
-      const sinP = Math.sin(cam.pitch);
-      const cosP = Math.cos(cam.pitch);
+      const sinY = Math.sin(yaw);
+      const cosY = Math.cos(yaw);
+      const sinP = Math.sin(pitch);
+      const cosP = Math.cos(pitch);
       const view = (px: number, py: number, pz: number): [number, number, number] => {
         const x1 = px * cosY + pz * sinY;
         const z1 = -px * sinY + pz * cosY;
@@ -333,7 +382,7 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
         if (!cover || !meta) return;
         const e = ease(clamp01((progress - o.delay) / 0.7));
         const sysPos = systems[o.sys].pos;
-        const vis = sysVis[o.sys];
+        const vis = lerp(sysVis[o.sys], 1, o === highlighted ? shot?.emphasis ?? 0 : 0);
         if (vis < 0.01 || (introOn && !o.own)) {
           cover.style.opacity = '0';
           cover.style.pointerEvents = 'none';
@@ -371,6 +420,15 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
         let blur = baseBlur;
         let rot = 0;
         let introZ = 0;
+        if (shot) {
+          if (o === highlighted) {
+            blur *= 1 - shot.emphasis;
+            if (shot.emphasis > 0.5) introZ = 500;
+          } else {
+            opacity *= 1 - shot.emphasis * (attention === 'home' ? 0.12 : 0.62);
+            opacity *= lerp(1, smooth(clamp01((zc - 2) / 4)), shot.framing);
+          }
+        }
         let hideMeta = ((nearFade < 0.3 || m < 0.85) && e < 0.5) || vis < 0.7 || (!o.own && e > 0.02);
         cover.style.pointerEvents = ((nearFade < 0.3 || m < 0.6) && e < 0.5) || vis < 0.6 || (!o.own && e > 0.02) ? 'none' : '';
 
@@ -401,8 +459,9 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
         cover.style.filter = blur < 0.05 ? 'none' : `blur(${blur.toFixed(2)}px)`;
         cover.style.setProperty('--b', e.toFixed(3));
 
+        const metaWidth = o === subject ? px : Math.max(px, 132);
         meta.style.transform = `translate3d(${x - px / 2}px, ${y + px / 2 + 12}px, 0)`;
-        meta.style.width = `${Math.max(px, 132)}px`;
+        meta.style.width = `${metaWidth}px`;
         meta.style.visibility = hideMeta ? 'hidden' : '';
         meta.style.setProperty('--b', e.toFixed(3));
         stack.push({ zc, z: introZ, els: [cover, meta] });
@@ -425,19 +484,21 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
         const [sx, sy2, sz] = view(sy.pos[0] - foc.x, sy.pos[1] - foc.y, sy.pos[2] - foc.z);
         const zcs = D + sz;
         const fs = F / Math.max(zcs, 0.9);
-        const focused = si === foc.sys;
+        const focused = si === (destination ? system : manualFocus.sys);
         const ss = Math.min(8, Math.max(focused ? 0.34 : 0.3, fs / 80));
         const passing = clamp01((zcs - 0.3) / 0.9);
-        const visible = sysVis[si] * passing;
+        const hero = !highlighted && si === (attention === 'friends' ? 1 : 0);
+        const fade = shot ? lerp(1, smooth(clamp01((zcs - 2) / 4)), shot.framing) : 1;
+        const visible = sysVis[si] * passing * fade * (hero ? 1 : 1 - (shot?.emphasis ?? 0) * 0.68);
         el.style.transform = `translate3d(${cx + sx * fs - SUN / 2}px, ${cy - sy2 * fs - SUN / 2}px, 0) scale(${ss.toFixed(3)})`;
         el.style.setProperty('--vis', visible.toFixed(3));
         // keep the name readable however small the sun gets
         el.style.setProperty('--inv', Math.min(3, 1 / ss).toFixed(3));
         el.style.setProperty('--gap', (4 + 14 / ss).toFixed(1));
         el.style.pointerEvents = visible < 0.4 ? 'none' : '';
-        const labelOn = focused ? (ss > 0.55 && ss < 1.7) || ss <= 0.4 : visible > 0.5;
+        const labelOn = shot?.ready && destination ? hero : focused ? (ss > 0.55 && ss < 1.7) || ss <= 0.4 : visible > 0.5;
         el.style.setProperty('--lab', labelOn ? '1' : '0');
-        stack.push({ zc: zcs, z: 0, els: [el] });
+        stack.push({ zc: zcs, z: hero && shot?.ready ? 500 : 0, els: [el] });
       });
 
       // Faint rings show where each track travels.
@@ -494,10 +555,11 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
       cancelAnimationFrame(raf);
       window.removeEventListener('pointermove', onMove);
     };
-  }, [orbits]);
+  }, [orbits, examples]);
 
   // Keyboard: Cmd/Ctrl+K opens search, Escape closes search first, then leaves the grid.
   useEffect(() => {
+    if (locked) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -509,7 +571,7 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [searchOpen]);
+  }, [searchOpen, locked]);
 
   const closeSearch = () => {
     setSearchOpen(false);
@@ -569,6 +631,7 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
 
   // Scroll wheel, trackpad pinch, two-finger touch pinch and the +/- keys all move the camera.
   useEffect(() => {
+    if (locked) return;
     const el = stageRef.current;
     if (!el) return;
     const canZoom = () => modeRef.current !== 'grid' && introPhaseRef.current === 'done' && !searchOpenRef.current;
@@ -678,12 +741,15 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
       window.removeEventListener('pointercancel', onUp);
       window.removeEventListener('keydown', onKey);
     };
-  }, []);
+  }, [locked]);
+
+  const featured = stop === 'play' || stop === 'share' ? examples[stop] : null;
 
   return (
     <div
       ref={stageRef}
-      className={cn('stage', isGrid && 'is-grid', introPhase !== 'done' && 'is-intro', introPhase === 'play' && 'is-intro-play')}
+      inert={arriving}
+      className={cn('stage', arriving && 'is-arriving', touring && 'is-touring', isGrid && 'is-grid', introPhase !== 'done' && 'is-intro', introPhase === 'play' && 'is-intro-play')}
       onPointerDown={() => {
         if (introPhase === 'play') skipRef.current = true;
       }}
@@ -695,7 +761,7 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
       <SpaceBackdrop />
       {introPhase !== 'done' && <ShuffleWord leaving={introPhase === 'fly'} />}
 
-      <div className="stage-scroll" ref={scrollRef}>
+      <div className="stage-scroll" ref={scrollRef} inert={touring}>
         <div className="stage-canvas" ref={canvasRef}>
           <svg className="stage-rings" ref={ringsRef} aria-hidden="true">
             {orbits.map((o, i) => (
@@ -787,12 +853,17 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
                   )}
                 </div>
                 <div
-                  className="stage-meta"
+                  className={cn('stage-meta', o === featured && stop === readyStop && 'tour-featured')}
                   ref={(el) => {
                     if (el) metaRefs.current.set(o.id, el);
                     else metaRefs.current.delete(o.id);
                   }}
                 >
+                  {o === featured && (
+                    <div className="tour-cue">
+                      {stop === 'play' ? <Play size={18} fill="currentColor" /> : <Link2 size={19} />}
+                    </div>
+                  )}
                   <strong>{track.title}</strong>
                   <span>{o.own ? (track.projectId ? projectNames.get(track.projectId) ?? 'Single' : 'Single') : o.sysName}</span>
                 </div>
@@ -805,8 +876,26 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
       <div className="stage-fade" aria-hidden="true" />
       <SpaceGrainOverlay />
 
-      <header className="stage-top">
-        <Logo light />
+      <header className="stage-top" inert={touring}>
+        <Logo light label="Orbit profile" popoverTarget="stage-profile" />
+        <div id="stage-profile" popover="auto" className="stage-profile">
+          <strong>{data.user.name}</strong>
+          <span>@{data.user.handle}</span>
+          <button
+            type="button"
+            disabled={introPhase !== 'done'}
+            onClick={(e) => {
+              e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
+              if (scrollRef.current) scrollRef.current.scrollTop = 0;
+              setMode('orbit');
+              recenter();
+              onTourChange(true);
+            }}
+          >
+            Replay tour
+          </button>
+          <button type="button" onClick={onLogOut}>Log out</button>
+        </div>
         <div className="stage-tools">
           <button type="button" className="glass glass-round" onClick={() => setSearchOpen(true)} aria-label="Search tracks" title="Search">
             <Search size={17} />
@@ -833,7 +922,7 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
         </div>
       )}
 
-      <div className="stage-zoom">
+      <div className="stage-zoom" inert={touring}>
         <button type="button" className="glass glass-round stage-recenter" onClick={recenter} aria-label="Back to centre" title="Back to centre">
           <LocateFixed size={17} />
         </button>
@@ -851,6 +940,20 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
           <span className="stage-add-text">Add</span>
         </button>
       </div>
+
+      {touring && (
+        <OrbitTour
+          stops={stops}
+          index={tourIndex}
+          ready={stop === readyStop}
+          onStep={setTourIndex}
+          onFinish={() => {
+            setTourIndex(0);
+            setReadyStop(null);
+            onTourChange(false);
+          }}
+        />
+      )}
 
       {searchOpen && (
         <div className="stage-search-layer" onMouseDown={closeSearch}>

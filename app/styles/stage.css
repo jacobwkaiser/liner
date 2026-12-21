@@ -7,6 +7,8 @@
   /* The home screen is always night, whatever the system theme: re-point the tokens. */
   color-scheme: dark;
   --stage-bg: #04050b;
+  --stage-left: 26px;
+  --stage-top: 22px;
   --ink: #f7f6f3;
   --ink-2: rgba(247, 246, 243, 0.78);
   --muted: rgba(247, 246, 243, 0.6);
@@ -62,7 +64,7 @@
 
 .stage-top {
   position: absolute;
-  inset: 22px 26px auto 26px;
+  inset: var(--stage-top) var(--stage-left) auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -436,8 +438,9 @@
 }
 
 @media (max-width: 700px) {
-  .stage-top {
-    inset: 16px 16px auto 16px;
+  .stage {
+    --stage-left: 16px;
+    --stage-top: 16px;
   }
 
   .glass-round.stage-add {
@@ -575,7 +578,6 @@
     radial-gradient(ellipse 34% 28% at 56% 88%, rgba(240, 44, 140, 0.5), transparent 72%),
     radial-gradient(ellipse 28% 24% at 86% 20%, rgba(30, 190, 230, 0.4), transparent 72%),
     radial-gradient(ellipse 30% 26% at 14% 78%, rgba(80, 36, 200, 0.5), transparent 72%);
-  filter: url(#space-warp);
 }
 
 @keyframes space-drift {

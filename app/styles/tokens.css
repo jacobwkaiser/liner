@@ -11,6 +11,7 @@
   --porcelain: #f7f6f3;
   --obsidian: #0b0b0d;
   --ion: #2f6bff;
+  --orbit-dot: #e84a26;
 
   /* surfaces (light) */
   --bg: var(--porcelain);
@@ -55,6 +56,7 @@
 
   /* motion */
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --t-fast: 140ms;
   --t-base: 220ms;
 
