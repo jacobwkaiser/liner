@@ -21,7 +21,6 @@ import { ShareModal } from './modals/ShareModal';
 import { UploadModal } from './modals/UploadModal';
 import { ActivityView } from './views/ActivityView';
 import { HomeView } from './views/HomeView';
-import { IntroView } from './views/IntroView';
 import { StageView } from './views/StageView';
 import { LibraryView } from './views/LibraryView';
 import { ProjectDetail } from './views/ProjectDetail';
@@ -43,7 +42,6 @@ export default function Workspace() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [view, setView] = useState<View>('stage');
-  const [intro, setIntro] = useState(true);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [folderFilter, setFolderFilter] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -598,7 +596,6 @@ export default function Workspace() {
       )}
 
       {view === 'stage' && viewNode}
-      {view === 'stage' && intro && <IntroView onDone={() => setIntro(false)} />}
 
       {view !== 'stage' && <div className="app-main">
         <Topbar

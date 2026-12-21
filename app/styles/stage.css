@@ -497,3 +497,49 @@
     animation: none;
   }
 }
+
+/* Intro: the name shuffles, covers stack up over it, then fly out to float */
+.stage-intro-word {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  transform: translate(-50%, -50%);
+  font-size: clamp(34px, 4.4vw, 68px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: var(--ink);
+  pointer-events: none;
+  user-select: none;
+  transition: letter-spacing 1700ms var(--ease), opacity 500ms ease;
+}
+
+.stage-intro-word.is-stacking {
+  letter-spacing: 0.2em;
+}
+
+.stage-intro-word.is-leaving {
+  opacity: 0;
+}
+
+.stage .stage-top,
+.stage .stage-fade {
+  transition: opacity 900ms var(--ease);
+}
+
+.stage .stage-center {
+  transition: top 700ms var(--ease), opacity 900ms var(--ease);
+}
+
+.stage.is-intro-play .stage-top,
+.stage.is-intro-play .stage-center,
+.stage.is-intro-play .stage-fade {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage.is-intro .stage-item {
+  pointer-events: none;
+}

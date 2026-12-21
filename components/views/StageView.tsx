@@ -18,6 +18,41 @@ type StageViewProps = {
 const BASE = 144; // every cover is laid out at this size, then scaled
 const FLIGHT_MS = 1100;
 
+// Intro timeline, in ms: text shuffles, covers stack up in the middle, then fly out to float.
+const INTRO = { stackAt: 1100, pop: 280, hold: 320, fly: 1150, spread: 350 };
+let introPlayed = false; // play once per page load, not every time you come back home
+
+const SHUFFLE_GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789&%$#@+*';
+const randomGlyph = () => SHUFFLE_GLYPHS[Math.floor(Math.random() * SHUFFLE_GLYPHS.length)];
+
+/** The name scrambles for a moment, then settles letter by letter. */
+function ShuffleWord({ leaving }: { leaving: boolean }) {
+  const final = 'LINER';
+  const [text, setText] = useState(() => final.replace(/./g, randomGlyph));
+  const [stacking, setStacking] = useState(false);
+
+  useEffect(() => {
+    const start = performance.now();
+    const id = window.setInterval(() => {
+      const t = performance.now() - start;
+      const next = final
+        .split('')
+        .map((ch, i) => (t > 380 + i * 110 ? ch : randomGlyph()))
+        .join('');
+      setText(next);
+      if (t > INTRO.stackAt - 150) setStacking(true);
+      if (next === final && t > 1000) window.clearInterval(id);
+    }, 55);
+    return () => window.clearInterval(id);
+  }, []);
+
+  return (
+    <div className={cn('stage-intro-word', stacking && 'is-stacking', leaving && 'is-leaving')} aria-hidden="true">
+      {text}
+    </div>
+  );
+}
+
 /** Stable 0..1 pseudo-random numbers from a string, so each cover keeps its own orbit. */
 function seeded(id: string, salt: number) {
   let h = 2166136261 ^ salt;
@@ -58,6 +93,12 @@ function gridLayout(width: number, count: number) {
 
 export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack, onPlayTrack }: StageViewProps) {
   const [mode, setMode] = useState<'orbit' | 'grid'>('orbit');
+  const [introPhase, setIntroPhase] = useState<'play' | 'fly' | 'done'>(() =>
+    introPlayed || (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      ? 'done'
+      : 'play',
+  );
+  const skipRef = useRef(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -106,6 +147,15 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
     let canvasH = 0;
     let raf = 0;
 
+    const n = orbits.length;
+    const per = Math.min(100, 900 / Math.max(n, 1));
+    const flyAt = INTRO.stackAt + Math.max(n - 1, 0) * per + INTRO.pop + INTRO.hold;
+    const endAt = flyAt + INTRO.fly + INTRO.spread;
+    let introOn = !reduce && !introPlayed && n > 0;
+    let introStart = performance.now();
+    let flyStarted = false;
+    if (!introOn) setIntroPhase('done');
+
     const frame = (now: number) => {
       const dt = now - last;
       last = now;
@@ -115,6 +165,24 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
       pointer.x += (pointer.tx - pointer.x) * 0.04;
       pointer.y += (pointer.ty - pointer.y) * 0.04;
       const time = reduce ? 0 : (now - start) / 1000;
+
+      let t = 0;
+      if (introOn) {
+        if (skipRef.current) {
+          skipRef.current = false;
+          if (now - introStart < flyAt) introStart = now - flyAt;
+        }
+        t = now - introStart;
+        if (!flyStarted && t >= flyAt) {
+          flyStarted = true;
+          setIntroPhase('fly');
+        }
+        if (t >= endAt) {
+          introOn = false;
+          introPlayed = true;
+          setIntroPhase('done');
+        }
+      }
 
       const w = scroller.clientWidth;
       const h = scroller.clientHeight;
@@ -145,18 +213,47 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
         const gx = grid.left + (i % grid.cols) * grid.colPitch + grid.size / 2;
         const gy = grid.top + Math.floor(i / grid.cols) * grid.rowPitch + grid.size / 2;
 
-        const x = lerp(ox, gx, e);
-        const y = lerp(oy, gy, e);
-        const s = lerp(os, gs, e);
+        let x = lerp(ox, gx, e);
+        let y = lerp(oy, gy, e);
+        let s = lerp(os, gs, e);
+        const baseOpacity = lerp(0.5 + 0.5 * o.depth, 1, e);
+        const baseBlur = lerp((1 - o.depth) * 3, 0, e);
+        let opacity = baseOpacity;
+        let blur = baseBlur;
+        let rot = 0;
+        let z = Math.round(o.depth * 10);
+        let hideMeta = false;
+
+        if (introOn) {
+          // Stacked in the middle, each cover landing a beat after the last, then released
+          // from the top of the pile into its own spot in the floating layout.
+          const appear = clamp01((t - (INTRO.stackAt + i * per)) / INTRO.pop);
+          const f = ease(clamp01((t - flyAt - (n - 1 - i) * (INTRO.spread / n)) / INTRO.fly));
+          const stackSize = Math.min(176, w * 0.42) / BASE;
+          const sx = cx + (seeded(o.id, 11) - 0.5) * 28;
+          const sy = cy + (seeded(o.id, 12) - 0.5) * 24;
+          const pop = 1 - Math.pow(1 - appear, 3);
+          const ss = stackSize * lerp(0.8, 1, pop);
+          x = lerp(sx, x, f);
+          y = lerp(sy, y, f);
+          s = lerp(ss, s, f);
+          rot = (seeded(o.id, 13) - 0.5) * 8 * (1 - f);
+          opacity = lerp(appear, baseOpacity, f);
+          blur = lerp(0, baseBlur, f);
+          if (f < 0.02) z = 100 + i;
+          hideMeta = f < 0.9;
+        }
         const px = s * BASE;
 
-        cover.style.transform = `translate3d(${x - BASE / 2}px, ${y - BASE / 2}px, 0) scale(${s})`;
-        cover.style.opacity = String(lerp(0.5 + 0.5 * o.depth, 1, e));
-        cover.style.filter = e > 0.98 ? 'none' : `blur(${lerp((1 - o.depth) * 3, 0, e).toFixed(2)}px)`;
+        cover.style.transform = `translate3d(${x - BASE / 2}px, ${y - BASE / 2}px, 0) rotate(${rot.toFixed(2)}deg) scale(${s})`;
+        cover.style.opacity = String(opacity);
+        cover.style.filter = blur < 0.05 ? 'none' : `blur(${blur.toFixed(2)}px)`;
+        cover.style.zIndex = String(z);
         cover.style.setProperty('--b', e.toFixed(3));
 
         meta.style.transform = `translate3d(${x - px / 2}px, ${y + px / 2 + 12}px, 0)`;
         meta.style.width = `${Math.max(px, 132)}px`;
+        meta.style.visibility = hideMeta ? 'hidden' : '';
         meta.style.setProperty('--b', e.toFixed(3));
       });
 
@@ -211,9 +308,15 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
   const isGrid = mode === 'grid';
 
   return (
-    <div className={cn('stage', isGrid && 'is-grid')}>
+    <div
+      className={cn('stage', isGrid && 'is-grid', introPhase !== 'done' && 'is-intro', introPhase === 'play' && 'is-intro-play')}
+      onPointerDown={() => {
+        if (introPhase === 'play') skipRef.current = true;
+      }}
+    >
       <div className="stage-glow" aria-hidden="true" />
       <div className="stage-grain" aria-hidden="true" />
+      {introPhase !== 'done' && <ShuffleWord leaving={introPhase === 'fly'} />}
 
       <div className="stage-scroll" ref={scrollRef}>
         <div className="stage-canvas" ref={canvasRef}>
