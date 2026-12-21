@@ -566,7 +566,7 @@ export function SharePageClient({ token }: { token: string }) {
                   <span className="eyebrow">[ tracklist ]</span>
                   <h2>{tracks.length > 1 ? 'Listen in order.' : 'Press play.'}</h2>
                 </div>
-                <span className="muted">Streaming privately on liner</span>
+                <span className="muted">Streaming privately on orbit</span>
               </div>
 
               <div className="share-tracks">

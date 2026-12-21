@@ -9,7 +9,6 @@ import {
   Play,
   Repeat,
   Repeat1,
-  RotateCcw,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -19,15 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import {
-  clamp,
-  cn,
-  formatBytes,
-  formatDuration,
-  formatPitch,
-  formatRelative,
-  pluralize,
-} from '@/lib/format';
+import { clamp, cn, formatBytes, formatDuration, formatRelative, pluralize } from '@/lib/format';
 import type { Project } from '@/lib/types';
 import type { PlayerController } from '@/lib/useAudioPlayer';
 import { Waveform } from './Waveform';
@@ -184,6 +175,7 @@ export function Player({
               </button>
               <span className="pd-sub">
                 {project ? project.title : 'Single'} · v{track.version}
+                {player.speed !== 1 ? ` · ${player.speed.toFixed(2)}×` : ''}
               </span>
             </div>
             <button
@@ -407,59 +399,7 @@ export function Player({
                   <span className="np-volume-val">{Math.round(player.volume * 100)}%</span>
                 </div>
 
-                <div className="np-tune-grid">
-                  <div className="np-card">
-                    <div className="np-card-head">
-                      <span className="eyebrow">[ tape control ]</span>
-                      {(player.speed !== 1 || player.pitch !== 0) && (
-                        <button type="button" className="text-link sm" onClick={player.resetSpeed}>
-                          <RotateCcw size={12} /> Reset
-                        </button>
-                      )}
-                    </div>
-                    <div className="np-slider-row">
-                      <div className="np-slider-label">
-                        <span>Speed</span>
-                        <strong>{player.speed.toFixed(2)}×</strong>
-                      </div>
-                      <input
-                        type="range"
-                        min={0.5}
-                        max={1.5}
-                        step={0.01}
-                        value={player.speed}
-                        onChange={(e) => player.setSpeed(Number(e.target.value))}
-                        aria-label="Playback speed"
-                      />
-                      <div className="np-slider-scale">
-                        <span>0.5×</span>
-                        <span>1×</span>
-                        <span>1.5×</span>
-                      </div>
-                    </div>
-                    <div className="np-slider-row">
-                      <div className="np-slider-label">
-                        <span>Pitch</span>
-                        <strong>{formatPitch(player.pitch)}</strong>
-                      </div>
-                      <input
-                        type="range"
-                        min={-6}
-                        max={6}
-                        step={1}
-                        value={player.pitch}
-                        onChange={(e) => player.setPitch(Number(e.target.value))}
-                        aria-label="Pitch shift in semitones"
-                      />
-                      <div className="np-slider-scale">
-                        <span>−6 st</span>
-                        <span>Original</span>
-                        <span>+6 st</span>
-                      </div>
-                    </div>
-                    <p className="np-fineprint">Tape-style: shifting the pitch also moves the speed.</p>
-                  </div>
-
+                <div className="np-tune-grid single">
                   <div className="np-card">
                     <div className="np-card-head">
                       <span className="eyebrow">[ a–b loop ]</span>

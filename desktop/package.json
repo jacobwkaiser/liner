@@ -1,0 +1,8 @@
+{
+  "name": "orbit",
+  "productName": "orbit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "orbit desktop app",
+  "main": "main.js"
+}

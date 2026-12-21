@@ -9,9 +9,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@fontsource-variable/instrument-sans": "^5.2.6",
-    "@fontsource/ibm-plex-mono": "^5.2.6",
-    "@fontsource/instrument-serif": "^5.2.6",
     "lucide-react": "^1.94.0",
     "next": "16.5.3",
     "react": "19.3.1",

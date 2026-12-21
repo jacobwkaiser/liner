@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle, Check, FileAudio, Loader2, Music2, Upload, X } from 'lucide-react';
+import { AlertCircle, Check, ImagePlus, Loader2, Upload, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { analyzeAudio } from '@/lib/audio';
 import { apiUpload, errorMessage } from '@/lib/client';
@@ -11,6 +11,7 @@ import {
   formatBytes,
   formatDuration,
   isAudioFile,
+  projectDiscCount,
   titleFromFilename,
 } from '@/lib/format';
 import type { LibraryData } from '@/lib/types';
@@ -24,13 +25,19 @@ type UploadItem = {
   duration: number;
   peaks: number[];
   error?: string;
+  cover?: File;
+  coverUrl?: string;
 };
+
+const COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const MAX_COVER_BYTES = 8 * 1024 * 1024;
 
 type UploadModalProps = {
   data: LibraryData;
   initialFiles?: File[];
   projectId?: string | null;
   folderId?: string | null;
+  discNumber?: number;
   onClose: () => void;
   onComplete: (next: LibraryData, message: string) => void;
 };
@@ -40,6 +47,7 @@ export function UploadModal({
   initialFiles,
   projectId: initialProjectId,
   folderId: initialFolderId,
+  discNumber: initialDiscNumber,
   onClose,
   onComplete,
 }: UploadModalProps) {
@@ -47,6 +55,9 @@ export function UploadModal({
   const initialProject = activeProjects.find((p) => p.id === initialProjectId) ?? null;
   const [projectId, setProjectId] = useState(initialProject ? initialProject.id : '');
   const [folderId, setFolderId] = useState(initialFolderId ?? initialProject?.folderId ?? '');
+  const [discNumber, setDiscNumber] = useState(
+    initialProject && initialDiscNumber && initialDiscNumber >= 1 ? Math.round(initialDiscNumber) : 1,
+  );
   const [items, setItems] = useState<UploadItem[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -54,6 +65,10 @@ export function UploadModal({
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const coverInputRef = useRef<HTMLInputElement>(null);
+  const coverTargetRef = useRef<string | null>(null);
+  const itemsRef = useRef<UploadItem[]>([]);
+  itemsRef.current = items;
   const counterRef = useRef(0);
 
   const addFiles = useCallback((incoming: File[]) => {
@@ -120,7 +135,59 @@ export function UploadModal({
     if (dropped.length) addFiles(dropped);
   };
 
-  const removeItem = (id: string) => setItems((prev) => prev.filter((x) => x.id !== id));
+  const removeItem = (id: string) =>
+    setItems((prev) => {
+      const gone = prev.find((x) => x.id === id);
+      if (gone?.coverUrl) URL.revokeObjectURL(gone.coverUrl);
+      return prev.filter((x) => x.id !== id);
+    });
+
+  // Free any cover previews when the dialog closes.
+  useEffect(
+    () => () => {
+      itemsRef.current.forEach((x) => {
+        if (x.coverUrl) URL.revokeObjectURL(x.coverUrl);
+      });
+    },
+    [],
+  );
+
+  const chooseCover = (itemId: string) => {
+    coverTargetRef.current = itemId;
+    coverInputRef.current?.click();
+  };
+
+  const setCover = (file: File | undefined) => {
+    const target = coverTargetRef.current;
+    coverTargetRef.current = null;
+    if (!file || !target) return;
+    if (!COVER_TYPES.includes(file.type)) {
+      setNotice('Cover art must be a JPG, PNG, WebP or GIF image.');
+      return;
+    }
+    if (file.size > MAX_COVER_BYTES) {
+      setNotice('Cover art must be 8 MB or smaller.');
+      return;
+    }
+    setNotice(null);
+    const url = URL.createObjectURL(file);
+    setItems((prev) =>
+      prev.map((x) => {
+        if (x.id !== target) return x;
+        if (x.coverUrl) URL.revokeObjectURL(x.coverUrl);
+        return { ...x, cover: file, coverUrl: url };
+      }),
+    );
+  };
+
+  const clearCover = (itemId: string) =>
+    setItems((prev) =>
+      prev.map((x) => {
+        if (x.id !== itemId) return x;
+        if (x.coverUrl) URL.revokeObjectURL(x.coverUrl);
+        return { ...x, cover: undefined, coverUrl: undefined };
+      }),
+    );
 
   const analyzing = items.some((i) => i.status === 'analyzing');
   const allReady = items.length > 0 && items.every((i) => i.status === 'ready');
@@ -129,14 +196,21 @@ export function UploadModal({
 
   const handleProjectChange = (value: string) => {
     setProjectId(value);
+    setDiscNumber(1);
     const project = activeProjects.find((p) => p.id === value);
     if (project) setFolderId(project.folderId ?? '');
   };
+
+  const selectedProject = activeProjects.find((p) => p.id === projectId) ?? null;
+  const discMax = selectedProject ? Math.max(projectDiscCount(selectedProject, data.tracks), discNumber) : 1;
 
   const handleUpload = async () => {
     if (!canUpload) return;
     const form = new FormData();
     items.forEach((item) => form.append('files', item.file, item.file.name));
+    items.forEach((item, index) => {
+      if (item.cover) form.append(`cover_${index}`, item.cover, item.cover.name);
+    });
     form.append(
       'meta',
       JSON.stringify(
@@ -149,6 +223,7 @@ export function UploadModal({
     );
     form.append('projectId', projectId);
     form.append('folderId', folderId);
+    form.append('discNumber', String(projectId ? discNumber : 1));
     setUploading(true);
     setProgress(0);
     setError(null);
@@ -169,9 +244,7 @@ export function UploadModal({
 
   return (
     <Modal
-      eyebrow="[ add to your studio ]"
-      title="Upload music"
-      description="Drop in demos, masters, or rough voice memos. Everything stays private until you share it."
+      title="Add tracks"
       onClose={onClose}
       size="lg"
       footer={
@@ -179,7 +252,7 @@ export function UploadModal({
           <span className="modal-foot-note">
             {items.length > 0
               ? `${items.length} ${items.length === 1 ? 'file' : 'files'} · ${formatBytes(totalBytes)}`
-              : 'Audio only · up to 150 MB each'}
+              : 'Up to 150 MB each'}
           </span>
           <div className="modal-foot-actions">
             <button type="button" className="btn btn-ghost" onClick={onClose} disabled={uploading}>
@@ -226,9 +299,9 @@ export function UploadModal({
         <span className="upload-drop-icon">
           <Upload size={22} />
         </span>
-        <strong>Drop audio files here</strong>
+        <strong>Drop audio here</strong>
         <span>
-          or <u>browse your files</u> · MP3, WAV, M4A, FLAC, OGG, WebM
+          or <u>browse files</u>
         </span>
         <input
           ref={inputRef}
@@ -244,6 +317,18 @@ export function UploadModal({
         />
       </div>
 
+      <input
+        ref={coverInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        className="sr-only"
+        tabIndex={-1}
+        onChange={(e) => {
+          setCover(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
+
       {notice ? (
         <div className="inline-notice">
           <AlertCircle size={15} />
@@ -254,14 +339,33 @@ export function UploadModal({
       {items.length > 0 && (
         <div className="upload-list">
           <div className="upload-list-head">
-            <span className="eyebrow">[ ready to upload ]</span>
-            {analyzing ? <span className="muted">Reading waveforms…</span> : <span className="muted">Titles are editable</span>}
+            <span className="eyebrow">Ready</span>
+            {analyzing ? <span className="muted">Reading…</span> : null}
           </div>
           {items.map((item) => (
             <div className="upload-item" key={item.id}>
-              <span className="upload-item-icon">
-                <FileAudio size={18} />
-              </span>
+              <div className="upload-cover">
+                <button
+                  type="button"
+                  className="upload-cover-btn"
+                  onClick={() => chooseCover(item.id)}
+                  disabled={uploading}
+                  aria-label={item.coverUrl ? `Change cover art for ${item.title}` : `Add cover art for ${item.title}`}
+                  title={item.coverUrl ? 'Change cover art' : 'Add cover art'}
+                >
+                  {item.coverUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={item.coverUrl} alt="" />
+                  ) : (
+                    <ImagePlus size={20} />
+                  )}
+                </button>
+                {item.coverUrl && !uploading && (
+                  <button type="button" className="upload-cover-clear" onClick={() => clearCover(item.id)} aria-label="Remove cover art">
+                    <X size={11} />
+                  </button>
+                )}
+              </div>
               <div className="upload-item-main">
                 <input
                   className="upload-title-input"
@@ -315,9 +419,9 @@ export function UploadModal({
 
       <div className="form-grid two">
         <label className="field">
-          <span className="field-label">Add to project</span>
+          <span className="field-label">Project</span>
           <select value={projectId} onChange={(e) => handleProjectChange(e.target.value)} disabled={uploading}>
-            <option value="">No project — keep as a single</option>
+            <option value="">None</option>
             {activeProjects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.title}
@@ -328,7 +432,7 @@ export function UploadModal({
         <label className="field">
           <span className="field-label">Folder</span>
           <select value={folderId} onChange={(e) => setFolderId(e.target.value)} disabled={uploading}>
-            <option value="">No folder</option>
+            <option value="">None</option>
             {data.folders.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.name}
@@ -336,11 +440,23 @@ export function UploadModal({
             ))}
           </select>
         </label>
+        <label className="field">
+          <span className="field-label">Disc</span>
+          <select
+            value={selectedProject ? discNumber : 1}
+            onChange={(e) => setDiscNumber(Number(e.target.value))}
+            disabled={uploading || !selectedProject}
+          >
+            {Array.from({ length: discMax }, (_, i) => i + 1).map((n) => (
+              <option key={n} value={n}>
+                Disc {n}
+              </option>
+            ))}
+          </select>
+          <span className="field-hint">Needs a project. Add another disc on the project page.</span>
+        </label>
       </div>
 
-      <p className="upload-privacy-note">
-        <Music2 size={14} /> Waveforms are read on your device before upload. Your files are stored privately in your studio.
-      </p>
     </Modal>
   );
 }

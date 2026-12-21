@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { projectDiscCount } from '@/lib/format';
 import {
   generateToken,
   hashPassword,
@@ -108,6 +109,8 @@ export async function POST(request: Request) {
             track.projectId = nextId;
             track.artwork = nextProject.artwork;
             track.folderId = nextProject.folderId;
+            // A track starts on Disc 1 when it moves to a new project.
+            track.discNumber = 1;
           } else {
             const old = db.projects.find((p) => p.id === track.projectId);
             if (old) {
@@ -115,6 +118,16 @@ export async function POST(request: Request) {
               old.updatedAt = now;
             }
             track.projectId = null;
+            track.discNumber = 1;
+          }
+        }
+        if ('discNumber' in patch) {
+          const rawDisc = Math.round(Number(patch.discNumber));
+          const nextDisc = Number.isFinite(rawDisc) ? Math.min(12, Math.max(1, rawDisc)) : 1;
+          track.discNumber = track.projectId ? nextDisc : 1;
+          if (track.projectId) {
+            const owner = db.projects.find((p) => p.id === track.projectId);
+            if (owner) owner.discs = Math.max(owner.discs ?? 1, track.discNumber);
           }
         }
         if ('folderId' in patch) {
@@ -186,9 +199,10 @@ export async function POST(request: Request) {
           id: newId('p'),
           title,
           description: cleanString(body.description, 400),
-          artwork: typeof body.artwork === 'string' && body.artwork ? body.artwork : '/covers/neon-hours.jpg',
+          artwork: typeof body.artwork === 'string' && body.artwork ? body.artwork : '/covers/red-gate.jpg',
           folderId,
           trackIds: [],
+          discs: 1,
           tags: Array.isArray(body.tags)
             ? body.tags.map((t) => cleanString(t, 24)).filter(Boolean).slice(0, 4)
             : [],
@@ -228,6 +242,16 @@ export async function POST(request: Request) {
           if (fid && !db.folders.some((f) => f.id === fid)) throw new ActionError('Folder not found.');
           project.folderId = fid;
         }
+        project.updatedAt = now;
+        break;
+      }
+
+      case 'addDisc': {
+        const project = db.projects.find((p) => p.id === body.projectId && !p.deletedAt);
+        if (!project) throw new ActionError('Project not found.', 404);
+        const current = projectDiscCount(project, db.tracks);
+        if (current >= 12) throw new ActionError('A project can have up to 12 discs.');
+        project.discs = current + 1;
         project.updatedAt = now;
         break;
       }

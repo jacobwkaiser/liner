@@ -15,6 +15,8 @@ export type Track = {
   artist: string;
   projectId: string | null;
   folderId: string | null;
+  /** Album disc number inside a project. Missing means Disc 1. */
+  discNumber?: number;
   artwork: string;
   audioUrl: string;
   duration: number;
@@ -42,6 +44,8 @@ export type Project = {
   artwork: string;
   folderId: string | null;
   trackIds: string[];
+  /** How many discs the album has. Missing means 1. */
+  discs?: number;
   tags: string[];
   credits: string;
   createdAt: string;
@@ -172,7 +176,7 @@ export type LockedSharePayload = {
 };
 
 export type TrackPatch = Partial<
-  Pick<Track, 'title' | 'projectId' | 'folderId' | 'notes' | 'bpm' | 'musicalKey' | 'artwork' | 'favorite'>
+  Pick<Track, 'title' | 'projectId' | 'folderId' | 'discNumber' | 'notes' | 'bpm' | 'musicalKey' | 'artwork' | 'favorite'>
 >;
 
 export type ProjectPatch = Partial<

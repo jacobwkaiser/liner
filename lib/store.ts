@@ -3,7 +3,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Db, LibraryData, Share, Track } from './types';
 
-export const DATA_DIR = path.join(process.cwd(), 'data');
+// The desktop app sets ORBIT_DATA_DIR so data lives in a writable folder outside the app.
+export const DATA_DIR = process.env.ORBIT_DATA_DIR
+  ? path.resolve(process.env.ORBIT_DATA_DIR)
+  : path.join(process.cwd(), 'data');
 export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 export const DB_PATH = path.join(DATA_DIR, 'db.json');
 export const SEED_PATH = path.join(DATA_DIR, 'seed.json');

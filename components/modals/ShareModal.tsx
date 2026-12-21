@@ -6,7 +6,6 @@ import {
   Copy,
   Download,
   ExternalLink,
-  Globe,
   Headphones,
   Link2,
   Loader2,
@@ -71,7 +70,7 @@ export function ShareModal({
   const track = targetType === 'track' ? data.tracks.find((t) => t.id === targetId && !t.deletedAt) ?? null : null;
   const parentProject = track?.projectId ? data.projects.find((p) => p.id === track.projectId) ?? null : null;
   const title = project?.title ?? track?.title ?? 'This item';
-  const artwork = project?.artwork ?? track?.artwork ?? '/covers/loose.jpg';
+  const artwork = project?.artwork ?? track?.artwork ?? '/covers/aurora.jpg';
   let subtitle = '';
   if (project) {
     const list = projectTracks(data.tracks, project);
@@ -196,9 +195,7 @@ export function ShareModal({
 
   return (
     <Modal
-      eyebrow="[ share ]"
-      title={targetType === 'project' ? 'Share this project' : 'Share this track'}
-      description="Send a private listening link. You choose who gets in, and you see every play."
+      title={targetType === 'project' ? 'Share project' : 'Share track'}
       onClose={onClose}
       size="lg"
       footer={
@@ -220,14 +217,14 @@ export function ShareModal({
           </>
         ) : (
           <>
-            <span className="modal-foot-note">You can change these settings anytime</span>
+            <span />
             <div className="modal-foot-actions">
               <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busyKey === 'create'}>
                 Cancel
               </button>
               <button type="button" className="btn btn-primary" onClick={createShare} disabled={busyKey === 'create'}>
                 {busyKey === 'create' ? <Loader2 size={16} className="spin" /> : <Link2 size={16} />}
-                {busyKey === 'create' ? 'Creating link…' : 'Create share link'}
+                {busyKey === 'create' ? 'Creating…' : 'Create link'}
               </button>
             </div>
           </>
@@ -237,7 +234,7 @@ export function ShareModal({
       <div className="share-preview">
         <img src={artwork} alt="" className="share-preview-art" />
         <div className="share-preview-copy">
-          <span className="eyebrow">[ {targetType === 'project' ? 'project link' : 'track link'} ]</span>
+          <span className="eyebrow">{targetType === 'project' ? 'Project link' : 'Track link'}</span>
           <strong>{title}</strong>
           <small>{subtitle}</small>
           <span className="share-byline">
@@ -293,143 +290,12 @@ export function ShareModal({
 
           <div className="share-settings">
             <div className="share-settings-head">
-              <span className="eyebrow">[ link settings ]</span>
+              <span className="eyebrow">Settings</span>
               <a href={`/s/${share.token}`} target="_blank" rel="noreferrer" className="text-link sm">
                 Open link <ExternalLink size={13} />
               </a>
             </div>
 
-            <div className="share-setting-row">
-              <span className="setting-icon">
-                <Globe size={16} />
-              </span>
-              <div className="setting-copy">
-                <strong>Link is live</strong>
-                <small>Turn off to pause the link. It stays here, ready to resume.</small>
-              </div>
-              <Switch
-                checked={share.active}
-                onToggle={() => void patchShare({ active: !share.active }, share.active ? 'Share link paused' : 'Share link is live again', 'active')}
-                disabled={busyKey !== null}
-                label="Link is live"
-              />
-            </div>
-            <div className="share-setting-row">
-              <span className="setting-icon">
-                <Download size={16} />
-              </span>
-              <div className="setting-copy">
-                <strong>Allow downloads</strong>
-                <small>Let listeners save the audio file to their device.</small>
-              </div>
-              <Switch
-                checked={share.allowDownload}
-                onToggle={() => void patchShare({ allowDownload: !share.allowDownload }, share.allowDownload ? 'Downloads turned off' : 'Downloads allowed', 'download')}
-                disabled={busyKey !== null}
-                label="Allow downloads"
-              />
-            </div>
-            <div className="share-setting-row">
-              <span className="setting-icon">
-                <Lock size={16} />
-              </span>
-              <div className="setting-copy">
-                <strong>Password protection</strong>
-                <small>
-                  {showConfiguredPassword
-                    ? 'This link asks for a password before anyone can listen.'
-                    : 'Require a password before anyone can open this link.'}
-                </small>
-              </div>
-              <div className="setting-side">
-                {showConfiguredPassword && (
-                  <button
-                    type="button"
-                    className="text-link sm"
-                    onClick={() => {
-                      setPwMode('change');
-                      setPasswordDraft('');
-                      setError(null);
-                    }}
-                    disabled={busyKey !== null}
-                  >
-                    Change
-                  </button>
-                )}
-                <Switch
-                  checked={passwordChecked}
-                  onToggle={() => void handlePasswordToggle()}
-                  disabled={busyKey !== null}
-                  label="Password protection"
-                />
-              </div>
-            </div>
-            {passwordOpen && (
-              <div className="share-password-form">
-                <label className="field">
-                  <span className="field-label">
-                    {share.hasPassword ? 'New password' : 'Password'} <em>· at least 3 characters</em>
-                  </span>
-                  <div className="password-row">
-                    <input
-                      type="text"
-                      value={passwordDraft}
-                      onChange={(e) => setPasswordDraft(e.target.value)}
-                      placeholder={pwMode === 'change' ? 'Type a new password' : 'e.g. velvet'}
-                      autoFocus
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          void savePassword();
-                        }
-                      }}
-                      disabled={passwordBusy}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => void savePassword()}
-                      disabled={passwordBusy}
-                    >
-                      {passwordBusy ? <Loader2 size={14} className="spin" /> : null}
-                      {pwMode === 'change' ? 'Update' : 'Set password'}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => {
-                        setPwMode('idle');
-                        setPasswordDraft('');
-                        setError(null);
-                      }}
-                      disabled={passwordBusy}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </label>
-                <p className="field-hint">Share the password with your listener somewhere private.</p>
-              </div>
-            )}
-            <div className="share-setting-row">
-              <span className="setting-icon">
-                <Globe size={16} />
-              </span>
-              <div className="setting-copy">
-                <strong>Show on Discover</strong>
-                <small>
-                  {share.hasPassword || pwMode !== 'idle'
-                    ? 'Remove password protection to list this link on Discover.'
-                    : 'Let anyone browse this on the public Discover page.'}
-                </small>
-              </div>
-              <Switch
-                checked={share.listed && !share.hasPassword && pwMode === 'idle'}
-                onToggle={() => void patchShare({ listed: !share.listed }, share.listed ? 'Removed from Discover' : 'Added to Discover', 'listed')}
-                disabled={busyKey !== null || share.hasPassword || pwMode !== 'idle' || !share.active}
-                label="Show on Discover"
-              />
-            </div>
           </div>
         </>
       ) : (
@@ -479,28 +345,9 @@ export function ShareModal({
               </div>
               <Switch checked={allowDownload} onToggle={() => setAllowDownload((v) => !v)} label="Allow downloads" />
             </div>
-            <div className="share-setting-row">
-              <span className="setting-icon">
-                <Globe size={16} />
-              </span>
-              <div className="setting-copy">
-                <strong>Show on Discover</strong>
-                <small>
-                  {setupPasswordOn
-                    ? 'Remove password protection to list this link on Discover.'
-                    : 'Let anyone browse this on the public Discover page.'}
-                </small>
-              </div>
-              <Switch
-                checked={listed && !setupPasswordOn}
-                onToggle={() => setListed((v) => !v)}
-                disabled={setupPasswordOn}
-                label="Show on Discover"
-              />
-            </div>
           </div>
           <p className="share-setup-note">
-            <Lock size={13} /> New links are unlisted by default. Only people with the link can open it.
+            <Lock size={13} /> Only people with the link can open it.
           </p>
         </>
       )}

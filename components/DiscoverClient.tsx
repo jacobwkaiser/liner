@@ -54,7 +54,7 @@ export default function DiscoverClient() {
               Fresh from the <em>vault.</em>
             </h1>
             <p>
-              A small, hand-picked shelf of projects shared by artists on liner. No endless feed. No noise. Just press
+              A small, hand-picked shelf of projects shared by artists on orbit. No endless feed. No noise. Just press
               play.
             </p>
             <div className="discover-hero-notes">
@@ -73,7 +73,7 @@ export default function DiscoverClient() {
             <div className="disc disc-one" />
             <div className="disc disc-two" />
             <span className="disc-label">
-              liner
+              orbit
               <small>vol. 01</small>
             </span>
           </div>
@@ -128,7 +128,7 @@ export default function DiscoverClient() {
                     <h2>{item.title}</h2>
                     <ArrowUpRight size={20} className="discover-arrow" />
                   </div>
-                  <p className="discover-desc">{item.description || 'A new release shared on liner.'}</p>
+                  <p className="discover-desc">{item.description || 'A new release shared on orbit.'}</p>
                   <div className="discover-by">
                     <span className="avatar sm">{initials(item.creator.name)}</span>
                     <span>
@@ -164,7 +164,7 @@ export default function DiscoverClient() {
           <div>
             <span className="eyebrow">[ your turn ]</span>
             <h2>Your next song needs a quiet place to grow.</h2>
-            <p>liner keeps your demos, versions, notes, and listening links together in one calm studio.</p>
+            <p>orbit keeps your demos, versions, notes, and listening links together in one calm studio.</p>
           </div>
           <a href="/" className="btn btn-lime btn-lg">
             Open your studio <ArrowUpRight size={16} />

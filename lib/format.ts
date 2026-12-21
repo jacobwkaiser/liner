@@ -99,18 +99,38 @@ export function titleFromFilename(filename: string) {
   return cleaned.replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+export function trackDisc(track: Pick<Track, 'discNumber'>): number {
+  const n = Math.floor(Number(track.discNumber ?? 1));
+  return Number.isFinite(n) && n >= 1 ? Math.min(12, n) : 1;
+}
+
+export function projectDiscCount(project: Pick<Project, 'id' | 'discs'> | null | undefined, tracks: Track[]): number {
+  if (!project) return 1;
+  const declared = Math.floor(Number(project.discs ?? 1));
+  const fromTracks = tracks.reduce(
+    (max, t) => (t.projectId === project.id && !t.deletedAt ? Math.max(max, trackDisc(t)) : max),
+    1,
+  );
+  const base = Number.isFinite(declared) && declared >= 1 ? declared : 1;
+  return Math.max(1, Math.min(12, Math.max(base, fromTracks)));
+}
+
 export function projectTracks(tracks: Track[], project: Project) {
   const byId = new Map(tracks.map((t) => [t.id, t]));
   return project.trackIds
     .map((id) => byId.get(id))
-    .filter((t): t is Track => Boolean(t) && !t!.deletedAt);
+    .filter((t): t is Track => Boolean(t) && !t!.deletedAt)
+    .sort((a, b) => trackDisc(a) - trackDisc(b));
 }
 
 export function tracksForProject(tracks: Track[], projectId: string | null) {
   if (!projectId) return tracks.filter((t) => !t.deletedAt && !t.projectId);
   return tracks
     .filter((t) => !t.deletedAt && t.projectId === projectId)
-    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+    .sort(
+      (a, b) =>
+        trackDisc(a) - trackDisc(b) || new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+    );
 }
 
 export function sumDuration(tracks: Track[]) {
@@ -152,11 +172,15 @@ export function formatPitch(semitones: number) {
 }
 
 export const COVER_OPTIONS = [
-  { src: '/covers/neon-hours.jpg', label: 'Chrome bloom' },
-  { src: '/covers/paper-rooms.jpg', label: 'Blue shadow' },
-  { src: '/covers/field-notes.jpg', label: 'Sea grass' },
-  { src: '/covers/after-party.jpg', label: 'Liquid chrome' },
-  { src: '/covers/loose.jpg', label: 'Cassette' },
+  { src: '/covers/red-gate.jpg', label: 'Red gate' },
+  { src: '/covers/fish-spiral.jpg', label: 'Fish spiral' },
+  { src: '/covers/evening-flowers.jpg', label: 'Evening flowers' },
+  { src: '/covers/peace-trees.jpg', label: 'Peace trees' },
+  { src: '/covers/skulls.jpg', label: 'Skulls' },
+  { src: '/covers/stained-glass.jpg', label: 'Stained glass' },
+  { src: '/covers/crescent-moon.jpg', label: 'Crescent moon' },
+  { src: '/covers/brick-arch.jpg', label: 'Brick arch' },
+  { src: '/covers/aurora.jpg', label: 'Aurora' },
 ];
 
 export const ACCEPTED_AUDIO =

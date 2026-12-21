@@ -1,25 +1,27 @@
 import type { Metadata, Viewport } from 'next';
-import '@fontsource-variable/instrument-sans';
-import '@fontsource/instrument-serif/400.css';
-import '@fontsource/instrument-serif/400-italic.css';
-import '@fontsource/ibm-plex-mono/400.css';
-import '@fontsource/ibm-plex-mono/500.css';
+import './styles/tokens.css';
 import './styles/base.css';
 import './styles/views.css';
 import './styles/player.css';
 import './styles/modals.css';
 import './styles/drawer.css';
 import './styles/public.css';
+import './styles/stage.css';
+import './styles/customize.css';
+import './styles/onboarding.css';
+import './styles/tour.css';
 import './styles/responsive.css';
 
 export const metadata: Metadata = {
-  title: 'liner — a quiet home for your music',
-  description:
-    'liner is a private studio for your music. Store every version, shape ideas, and share tracks with the people who matter.',
+  title: 'orbit',
+  description: 'A private home for your unreleased music.',
 };
 
 export const viewport: Viewport = {
-  themeColor: '#f2efe7',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f7f6f3' },
+    { media: '(prefers-color-scheme: dark)', color: '#0b0b0d' },
+  ],
   width: 'device-width',
   initialScale: 1,
 };

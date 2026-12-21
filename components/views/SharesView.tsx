@@ -103,7 +103,7 @@ export function SharesView({
             const url = `${origin}/s/${share.token}`;
             let title = 'Untitled';
             let subtitle = '';
-            let artwork = '/covers/loose.jpg';
+            let artwork = '/covers/aurora.jpg';
             let kindLabel = 'Project link';
             let exists = true;
 

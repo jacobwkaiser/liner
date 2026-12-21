@@ -1,0 +1,104 @@
+/*
+  liner design tokens
+  Obsidian black + porcelain white, one Ion blue accent, one system font.
+  Light is porcelain; dark is obsidian. Follows the system setting.
+*/
+
+:root {
+  color-scheme: light dark;
+
+  /* palette */
+  --porcelain: #f7f6f3;
+  --obsidian: #0b0b0d;
+  --ion: #2f6bff;
+  --orbit-dot: #e84a26;
+
+  /* surfaces (light) */
+  --bg: var(--porcelain);
+  --bg-deep: #efeeea;
+  --surface: #ffffff;
+  --surface-2: #f0efeb;
+  --ink: var(--obsidian);
+  --ink-2: rgba(11, 11, 13, 0.72);
+  --muted: rgba(11, 11, 13, 0.56);
+  --muted-2: rgba(11, 11, 13, 0.4);
+  --line: rgba(11, 11, 13, 0.08);
+  --line-strong: rgba(11, 11, 13, 0.16);
+  --on-ink: var(--porcelain);
+
+  /* accent */
+  --accent: var(--ion);
+  --accent-soft: rgba(47, 107, 255, 0.1);
+  --on-accent: #ffffff;
+
+  /* status (used sparingly) */
+  --danger: #d6342c;
+  --danger-bg: rgba(214, 52, 44, 0.1);
+
+  /* glass */
+  --glass: rgba(247, 246, 243, 0.72);
+  --glass-line: rgba(11, 11, 13, 0.06);
+
+  /* depth: soft, offset, never hard */
+  --shadow-sm: 0 1px 2px rgba(11, 11, 13, 0.04), 0 6px 20px -10px rgba(11, 11, 13, 0.1);
+  --shadow-md: 0 2px 6px rgba(11, 11, 13, 0.05), 0 24px 48px -24px rgba(11, 11, 13, 0.28);
+
+  /* type: one system font */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', system-ui, 'Segoe UI', sans-serif;
+  --font-serif: var(--font-sans);
+  --font-mono: var(--font-sans);
+
+  /* shape */
+  --sidebar-w: 232px;
+  --radius-lg: 22px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+
+  /* motion */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --t-fast: 140ms;
+  --t-base: 220ms;
+
+  /* legacy accents: every old colour now resolves to the one accent or a neutral */
+  --lime: var(--accent);
+  --blue: var(--accent);
+  --orange: var(--accent);
+  --violet: var(--accent);
+  --green: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: var(--obsidian);
+    --bg-deep: #070708;
+    --surface: #151517;
+    --surface-2: #1d1d20;
+    --ink: var(--porcelain);
+    --ink-2: rgba(247, 246, 243, 0.78);
+    --muted: rgba(247, 246, 243, 0.58);
+    --muted-2: rgba(247, 246, 243, 0.4);
+    --line: rgba(247, 246, 243, 0.09);
+    --line-strong: rgba(247, 246, 243, 0.18);
+    --on-ink: var(--obsidian);
+
+    --accent: #4d82ff;
+    --accent-soft: rgba(77, 130, 255, 0.16);
+
+    --danger: #ff6a5f;
+    --danger-bg: rgba(255, 106, 95, 0.14);
+
+    --glass: rgba(11, 11, 13, 0.72);
+    --glass-line: rgba(247, 246, 243, 0.08);
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+    --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.4), 0 28px 56px -24px rgba(0, 0, 0, 0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-fast: 1ms;
+    --t-base: 1ms;
+  }
+}
