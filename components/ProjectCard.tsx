@@ -1,8 +1,9 @@
 'use client';
 
-import { ArrowUpRight, Headphones, Link2, Pencil, Play, Users } from 'lucide-react';
-import { formatLongDuration, formatNumber, pluralize, sumDuration } from '@/lib/format';
+import { ArrowUpRight, Headphones, Link2, Pencil, Pin, Play, Users } from 'lucide-react';
+import { cn, combinedRatingOf, formatLongDuration, formatNumber, pluralize, sumDuration } from '@/lib/format';
 import type { Project, Track } from '@/lib/types';
+import { RatingBadge } from './RatingBadge';
 
 type ProjectCardProps = {
   project: Project;
@@ -12,20 +13,43 @@ type ProjectCardProps = {
   onPlayAll: () => void;
   onShare: () => void;
   onEdit?: () => void;
+  /** Shows a pin button on the cover when set. */
+  onTogglePin?: () => void;
 };
 
-export function ProjectCard({ project, tracks, folderName, onOpen, onPlayAll, onShare, onEdit }: ProjectCardProps) {
+export function ProjectCard({ project, tracks, folderName, onOpen, onPlayAll, onShare, onEdit, onTogglePin }: ProjectCardProps) {
   const totalDuration = sumDuration(tracks);
   const plays = tracks.reduce((sum, t) => sum + t.plays, 0);
   const listeners = tracks.reduce((sum, t) => sum + t.listeners, 0);
+  // Combined star rating for the whole project: every star from every track in it.
+  const rating = combinedRatingOf(tracks);
 
   return (
-    <article className="project-card">
+    <article
+      className={cn('project-card', project.pinned && 'is-pinned')}
+      onClick={(e) => {
+        // The whole card opens the album; its own buttons keep doing their own job.
+        if ((e.target as HTMLElement).closest('button, a')) return;
+        onOpen();
+      }}
+    >
       <div className="project-cover-wrap">
         <button type="button" className="project-cover-btn" onClick={onOpen} aria-label={`Open ${project.title}`}>
           <img src={project.artwork} alt="" loading="lazy" />
         </button>
         <span className="project-tag">{folderName || 'Project'}</span>
+        {onTogglePin ? (
+          <button
+            type="button"
+            className={cn('project-pin', project.pinned && 'is-pinned')}
+            onClick={onTogglePin}
+            aria-label={project.pinned ? `Unpin ${project.title}` : `Pin ${project.title}`}
+            aria-pressed={!!project.pinned}
+            title={project.pinned ? 'Unpin' : 'Pin to the top'}
+          >
+            <Pin size={14} fill={project.pinned ? 'currentColor' : 'none'} />
+          </button>
+        ) : null}
         <button
           type="button"
           className="project-play"
@@ -36,6 +60,7 @@ export function ProjectCard({ project, tracks, folderName, onOpen, onPlayAll, on
         >
           <Play size={18} fill="currentColor" />
         </button>
+        {project.flair ? <span className="cover-flair" data-flair={project.flair} aria-hidden="true" /> : null}
       </div>
 
       <div className="project-card-body">
@@ -61,6 +86,7 @@ export function ProjectCard({ project, tracks, folderName, onOpen, onPlayAll, on
               <Users size={12} /> {formatNumber(listeners)}
             </span>
           )}
+          {rating.count > 0 && <RatingBadge avg={rating.avg} count={rating.count} size={12} />}
         </div>
 
         <div className="project-card-foot">

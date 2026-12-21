@@ -4,13 +4,14 @@ import {
   AlertCircle,
   ArrowUpRight,
   Check,
+  Copy,
   Download,
   FileAudio,
   Link2,
   Loader2,
   Pause,
+  Pin,
   Play,
-  Star,
   Trash2,
   Upload,
   X,
@@ -18,6 +19,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { analyzeAudio } from '@/lib/audio';
 import { apiUploadVersion, errorMessage } from '@/lib/client';
+import { copyToClipboard } from '@/lib/clipboard';
 import {
   ACCEPTED_AUDIO,
   MAX_UPLOAD_BYTES,
@@ -27,6 +29,7 @@ import {
   formatDuration,
   formatRelative,
   isAudioFile,
+  originalFileName,
   projectDiscCount,
   trackDisc,
   tracksForProject,
@@ -34,6 +37,7 @@ import {
 import type { LibraryData, Track, TrackVersion } from '@/lib/types';
 import type { PlayerController } from '@/lib/useAudioPlayer';
 import type { ToastTone } from '@/lib/views';
+import { StarRating } from './StarRating';
 import { StemStudio } from './StemStudio';
 import { VarispeedStudio } from './VarispeedStudio';
 import { Waveform } from './Waveform';
@@ -115,6 +119,11 @@ export function TrackDrawer({
 
   const isCurrent = player.currentId === track.id;
   const isPlayingThis = isCurrent && player.isPlaying;
+  const importedFile = originalFileName(track);
+  const copyFileName = async () => {
+    const ok = await copyToClipboard(importedFile);
+    onNotify(ok ? 'Original file name copied' : 'Could not copy. Select the name and copy it.', ok ? 'success' : 'error');
+  };
   const notesDirty = notesDraft !== track.notes;
   const nextVersionNumber = Math.max(0, ...track.versions.map((v) => v.number)) + 1;
   const sortedVersions = [...track.versions].sort((a, b) => b.number - a.number);
@@ -234,6 +243,17 @@ export function TrackDrawer({
       <button type="button" className="drawer-scrim" onClick={onClose} aria-label="Close track details" tabIndex={-1} />
       <aside className="track-drawer" role="dialog" aria-modal="true" aria-label={`Details for ${track.title}`}>
         <div className="drawer-head">
+          <button
+            type="button"
+            className={cn('icon-btn drawer-pin-btn', track.pinned && 'is-fav')}
+            onClick={() => void runAction('togglePinTrack', { trackId: track.id }, track.pinned ? 'Unpinned' : 'Pinned to the top')}
+            aria-label={track.pinned ? 'Unpin track' : 'Pin track'}
+            aria-pressed={!!track.pinned}
+            title={track.pinned ? 'Unpin track' : 'Pin to the top of your library'}
+          >
+            <Pin size={16} fill={track.pinned ? 'currentColor' : 'none'} />
+            <span>{track.pinned ? 'Pinned' : 'Pin'}</span>
+          </button>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
             <X size={18} />
           </button>
@@ -269,15 +289,20 @@ export function TrackDrawer({
                 <button type="button" className="btn btn-outline btn-sm" onClick={() => onShare(track.id)}>
                   <Link2 size={14} /> Share
                 </button>
-                <button
-                  type="button"
-                  className={cn('icon-btn bordered', track.favorite && 'is-fav')}
-                  onClick={() => void runAction('toggleFavorite', { trackId: track.id })}
-                  aria-label={track.favorite ? 'Unstar track' : 'Star track'}
-                  title={track.favorite ? 'Remove from Starred' : 'Add to Starred'}
-                >
-                  <Star size={16} fill={track.favorite ? 'currentColor' : 'none'} />
-                </button>
+                <span className="drawer-rate" title="Your rating. Click the same star again to clear it.">
+                  <StarRating
+                    value={track.rating ?? 0}
+                    onChange={(next) =>
+                      void runAction(
+                        'setRating',
+                        { trackId: track.id, rating: next },
+                        next > 0 ? `Rated ${next} star${next > 1 ? 's' : ''}` : 'Rating cleared',
+                      )
+                    }
+                    size={15}
+                    label={`Rate ${track.title} from 1 to 5 stars`}
+                  />
+                </span>
                 <button
                   type="button"
                   className="icon-btn bordered danger-hover"
@@ -356,7 +381,7 @@ export function TrackDrawer({
                     ))}
                 </select>
               </label>
-              {project ? (
+              {project && discCount > 1 ? (
                 <label className="drawer-field">
                   <span className="field-label">Disc</span>
                   <select
@@ -428,6 +453,27 @@ export function TrackDrawer({
                   maxLength={30}
                 />
               </label>
+              <div className="drawer-field full">
+                <span className="field-label">Original file</span>
+                <div className="drawer-file-box">
+                  <FileAudio size={15} />
+                  <code title={importedFile}>{importedFile}</code>
+                  <button
+                    type="button"
+                    className="icon-btn xs"
+                    onClick={() => void copyFileName()}
+                    aria-label="Copy original file name"
+                    title="Copy file name"
+                  >
+                    <Copy size={13} />
+                  </button>
+                </div>
+                <span className="drawer-field-hint">
+                  {track.originalFileName
+                    ? 'The audio file you imported for this track. Use this name to find it on your computer or in your files.'
+                    : 'The stored audio file name. New uploads also save the file name you imported from.'}
+                </span>
+              </div>
             </div>
           </section>
 
@@ -478,6 +524,9 @@ export function TrackDrawer({
                       <strong>{version.note || `Version ${version.number}`}</strong>
                       <small>
                         {formatDuration(version.duration)} · {formatBytes(version.size)} · {formatRelative(version.createdAt)}
+                      </small>
+                      <small className="version-file" title={originalFileName(version)}>
+                        <FileAudio size={11} /> {originalFileName(version)}
                       </small>
                     </div>
                     <div className="version-actions">

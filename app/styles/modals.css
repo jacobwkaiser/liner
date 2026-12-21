@@ -1038,3 +1038,33 @@
 .share-setup-note svg {
   flex-shrink: 0;
 }
+
+/* Profile editor preview */
+.profile-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.profile-preview-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.profile-preview-copy strong {
+  font-size: 15px;
+  font-weight: 620;
+  color: var(--ink);
+}
+
+.profile-preview-copy small {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+}

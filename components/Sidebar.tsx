@@ -1,8 +1,9 @@
 'use client';
 
 import { Layers, Library, X } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { cn, initials } from '@/lib/format';
+import { memo, type ReactNode } from 'react';
+import { cn } from '@/lib/format';
+import { ProfileAvatar } from './ProfileAvatar';
 import type { LibraryData } from '@/lib/types';
 import type { View } from '@/lib/views';
 import { Logo } from './Logo';
@@ -47,7 +48,7 @@ function SideItem({
   );
 }
 
-export function Sidebar({ data, view, open, onNavigate, onOpenProject, onClose }: SidebarProps) {
+export const Sidebar = memo(function Sidebar({ data, view, open, onNavigate, onOpenProject, onClose }: SidebarProps) {
   const activeTracks = data.tracks.filter((t) => !t.deletedAt);
   const activeProjects = data.projects.filter((p) => !p.deletedAt);
   const user = data.user;
@@ -73,7 +74,7 @@ export function Sidebar({ data, view, open, onNavigate, onOpenProject, onClose }
             icon={<Library size={18} />}
             label="Library"
             count={activeTracks.length}
-            active={view === 'library' || view === 'home' || view === 'projects'}
+            active={view === 'library' || view === 'home' || view === 'projects' || view === 'track'}
             onClick={() => go('library')}
           />
         </nav>
@@ -100,7 +101,7 @@ export function Sidebar({ data, view, open, onNavigate, onOpenProject, onClose }
 
         <div className="profile-wrap">
           <div className="profile-btn">
-            <span className="avatar">{initials(user.name)}</span>
+            <ProfileAvatar name={user.name} avatar={user.avatar} flair={user.flair} fx={user.fx} />
             <span className="profile-txt">
               <strong>{user.name}</strong>
             </span>
@@ -109,4 +110,4 @@ export function Sidebar({ data, view, open, onNavigate, onOpenProject, onClose }
       </aside>
     </>
   );
-}
+});

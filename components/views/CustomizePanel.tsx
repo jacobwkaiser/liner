@@ -1,7 +1,7 @@
 'use client';
 
-import { Bookmark, Gauge, Orbit, RotateCcw, Shuffle, Sparkles, Sun, X } from 'lucide-react';
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { Bookmark, CheckCircle2, Gauge, Lock, Orbit, RotateCcw, Shuffle, Sparkles, Sun, X } from 'lucide-react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   DEFAULT_CUSTOMIZATION,
   MAX_SAVED_THEMES,
@@ -25,20 +25,42 @@ import {
   type SunSettings,
 } from '@/lib/customize';
 import { cn } from '@/lib/format';
+import type { LibraryData } from '@/lib/types';
+import {
+  POINTS_PER_STAR,
+  STAR_SHOP,
+  featureLock,
+  libraryStats,
+  lockNote,
+  milestoneStates,
+  type FeatureId,
+  type LibraryStats,
+  type MilestoneState,
+  type StarShopItem,
+} from '@/lib/unlocks';
 
 type Props = {
   value: Customization;
+  data: LibraryData;
   onChange: (next: Customization) => void;
   onClose: () => void;
+  /** Spends star points to unlock a milestone early. */
+  onBuyUnlock: (milestoneId: string) => void;
+  /** Spends star points on a star shop effect. */
+  onBuyStar: (itemId: string) => void;
 };
 
-type TabId = 'star' | 'orbits' | 'sky' | 'motion';
+/** Returns the lock hint for a look, or an empty string when it is unlocked. */
+type LockOf = (feature: FeatureId) => string;
+
+type TabId = 'star' | 'orbits' | 'sky' | 'motion' | 'unlocks';
 
 const TABS: { id: TabId; label: string; icon: typeof Sun }[] = [
   { id: 'star', label: 'Star', icon: Sun },
   { id: 'orbits', label: 'Orbits', icon: Orbit },
   { id: 'sky', label: 'Sky', icon: Sparkles },
   { id: 'motion', label: 'Camera', icon: Gauge },
+  { id: 'unlocks', label: 'Unlocks', icon: Lock },
 ];
 
 /* ---------- small controls ---------- */
@@ -62,6 +84,7 @@ function Slider({
   max,
   step,
   display,
+  lock,
   onChange,
 }: {
   label: string;
@@ -70,11 +93,13 @@ function Slider({
   max: number;
   step: number;
   display: string;
+  /** Lock hint. A locked slider shows the hint and cannot be moved. */
+  lock?: string;
   onChange: (v: number) => void;
 }) {
   const pct = Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
   return (
-    <label className="cz-slider">
+    <label className={cn('cz-slider', lock && 'is-locked')}>
       <span className="cz-row">
         <span className="cz-label">{label}</span>
         <span className="cz-value">{display}</span>
@@ -85,9 +110,15 @@ function Slider({
         max={max}
         step={step}
         value={value}
+        disabled={!!lock}
         style={{ '--fill': `${pct.toFixed(2)}%` } as CSSProperties}
         onChange={(e) => onChange(Number(e.target.value))}
       />
+      {lock ? (
+        <span className="cz-lock-note">
+          <Lock size={11} /> {lock}
+        </span>
+      ) : null}
     </label>
   );
 }
@@ -96,18 +127,33 @@ function Toggle({
   label,
   hint,
   checked,
+  lock,
   onChange,
 }: {
   label: string;
   hint?: string;
+  lock?: string;
   checked: boolean;
   onChange: (v: boolean) => void;
 }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} className="cz-toggle" onClick={() => onChange(!checked)}>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={!!lock}
+      className={cn('cz-toggle', lock && 'is-locked')}
+      onClick={() => onChange(!checked)}
+    >
       <span className="cz-toggle-copy">
         <span className="cz-label">{label}</span>
-        {hint ? <small>{hint}</small> : null}
+        {lock ? (
+          <small className="cz-lock-note">
+            <Lock size={11} /> {lock}
+          </small>
+        ) : hint ? (
+          <small>{hint}</small>
+        ) : null}
       </span>
       <span className={cn('cz-switch', checked && 'is-on')} aria-hidden="true">
         <i />
@@ -120,15 +166,17 @@ function Segmented<T extends string>({
   label,
   value,
   options,
+  lock,
   onChange,
 }: {
   label: string;
   value: T;
   options: { value: T; label: string }[];
+  lock?: string;
   onChange: (v: T) => void;
 }) {
   return (
-    <div className="cz-field">
+    <div className={cn('cz-field', lock && 'is-locked')}>
       <span className="cz-label">{label}</span>
       <div className="cz-seg" role="group" aria-label={label}>
         {options.map((o) => (
@@ -137,12 +185,18 @@ function Segmented<T extends string>({
             type="button"
             className={cn(o.value === value && 'is-active')}
             aria-pressed={o.value === value}
+            disabled={!!lock}
             onClick={() => onChange(o.value)}
           >
             {o.label}
           </button>
         ))}
       </div>
+      {lock ? (
+        <span className="cz-lock-note">
+          <Lock size={11} /> {lock}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -166,7 +220,7 @@ const orbStyle = (p: SunPalette): CSSProperties => ({
 
 /* ---------- tabs ---------- */
 
-function StarTab({ value, onChange }: { value: Customization; onChange: (next: Customization) => void }) {
+function StarTab({ value, lockOf, onChange }: { value: Customization; lockOf: LockOf; onChange: (next: Customization) => void }) {
   const set = (patch: Partial<SunSettings>) => onChange({ ...value, sun: { ...value.sun, ...patch } });
   const pick = (p: SunPalette) => set({ preset: p.id, core: p.core, mid: p.mid, edge: p.edge, glow: p.glow });
   const color = (key: 'core' | 'mid' | 'edge' | 'glow', hex: string) =>
@@ -176,19 +230,28 @@ function StarTab({ value, onChange }: { value: Customization; onChange: (next: C
     <>
       <Group label="Finish" hint="Pick a mood, then fine-tune the colours.">
         <div className="cz-swatches">
-          {SUN_PALETTES.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className={cn('cz-swatch', value.sun.preset === p.id && 'is-active')}
-              onClick={() => pick(p)}
-              aria-label={`${p.name} sun`}
-              aria-pressed={value.sun.preset === p.id}
-              title={p.name}
-            >
-              <i style={orbStyle(p)} />
-            </button>
-          ))}
+          {SUN_PALETTES.map((p) => {
+            const lock = lockOf(`palette:${p.id}` as FeatureId);
+            return (
+              <button
+                key={p.id}
+                type="button"
+                className={cn('cz-swatch', value.sun.preset === p.id && 'is-active', lock && 'is-locked')}
+                onClick={() => pick(p)}
+                disabled={!!lock}
+                aria-label={`${p.name} sun`}
+                aria-pressed={value.sun.preset === p.id}
+                title={lock ? `${p.name} — Locked: ${lock}` : p.name}
+              >
+                <i style={orbStyle(p)} />
+                {lock ? (
+                  <span className="cz-swatch-lock" aria-hidden="true">
+                    <Lock size={12} />
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
         </div>
         <div className="cz-colors">
           <ColorField label="Core" value={value.sun.core} onChange={(v) => color('core', v)} />
@@ -295,16 +358,62 @@ function StarTab({ value, onChange }: { value: Customization; onChange: (next: C
         />
       </Group>
 
-      <Group label="Style">
-        <Toggle label="Halo rings" hint="Layered tilted rings around your star" checked={value.sun.rings} onChange={(v) => set({ rings: v })} />
-        <Toggle label="Light rays" hint="Layered slow sunbeams behind the star" checked={value.sun.rays} onChange={(v) => set({ rays: v })} />
-        <Toggle label="Orbiting moon" hint="A cratered moon circles your star" checked={value.sun.moon} onChange={(v) => set({ moon: v })} />
+      <Group label="Style" hint="Extra pieces around your star. Locked ones open as your library grows.">
+        <Toggle
+          label="Companion star"
+          hint="A small second star circles yours"
+          lock={lockOf('sun:companion') || undefined}
+          checked={value.sun.companion}
+          onChange={(v) => set({ companion: v })}
+        />
+        <Toggle
+          label="Halo rings"
+          hint="Layered tilted rings around your star"
+          lock={lockOf('sun:rings') || undefined}
+          checked={value.sun.rings}
+          onChange={(v) => set({ rings: v })}
+        />
+        <Toggle
+          label="Light rays"
+          hint="Layered slow sunbeams behind the star"
+          lock={lockOf('sun:rays') || undefined}
+          checked={value.sun.rays}
+          onChange={(v) => set({ rays: v })}
+        />
+        <Toggle
+          label="Orbiting moon"
+          hint="A cratered moon circles your star"
+          lock={lockOf('sun:moon') || undefined}
+          checked={value.sun.moon}
+          onChange={(v) => set({ moon: v })}
+        />
+        <Toggle
+          label="Eclipse"
+          hint="Hide your star behind a dark disc with a blazing rim"
+          lock={lockOf('sun:eclipse') || undefined}
+          checked={value.sun.eclipse}
+          onChange={(v) => set({ eclipse: v })}
+        />
+        <Toggle
+          label="Solar flare"
+          hint="Burning loops of fire arc off your star and dance around it"
+          lock={lockOf('sun:flare') || undefined}
+          checked={value.sun.flare}
+          onChange={(v) => set({ flare: v })}
+        />
+        <Toggle
+          label="Pulsar beams"
+          hint="Two bright beams sweep around your star like a lighthouse"
+          lock={lockOf('sun:beams') || undefined}
+          checked={value.sun.beams}
+          onChange={(v) => set({ beams: v })}
+        />
       </Group>
     </>
   );
 }
 
-function OrbitsTab({ value, onChange }: { value: Customization; onChange: (next: Customization) => void }) {
+function OrbitsTab({ value, lockOf, onChange }: { value: Customization; lockOf: LockOf; onChange: (next: Customization) => void }) {
   const set = (patch: Partial<OrbitSettings>) => onChange({ ...value, orbits: { ...value.orbits, ...patch } });
   return (
     <>
@@ -335,6 +444,28 @@ function OrbitsTab({ value, onChange }: { value: Customization; onChange: (next:
           step={0.01}
           display={`${Math.round(value.orbits.tilt * 100)}%`}
           onChange={(v) => set({ tilt: v })}
+        />
+        <Slider
+          label="Orbit height"
+          value={value.orbits.height}
+          min={-2.4}
+          max={2.4}
+          step={0.05}
+          display={
+            Math.abs(value.orbits.height) < 0.03
+              ? 'Centre'
+              : `${value.orbits.height > 0 ? '+' : ''}${value.orbits.height.toFixed(2)}`
+          }
+          onChange={(v) => set({ height: v })}
+        />
+        <Slider
+          label="Orbit flatness"
+          value={value.orbits.flat}
+          min={0}
+          max={1}
+          step={0.01}
+          display={value.orbits.flat < 0.005 ? 'Off' : `${Math.round(value.orbits.flat * 100)}% flat`}
+          onChange={(v) => set({ flat: v })}
         />
         <Slider
           label="Orbit speed"
@@ -394,12 +525,33 @@ function OrbitsTab({ value, onChange }: { value: Customization; onChange: (next:
           display={`${value.orbits.pathWidth.toFixed(1)} px`}
           onChange={(v) => set({ pathWidth: v })}
         />
+        <Toggle
+          label="Line glow"
+          hint="A soft glow along the orbit lines"
+          lock={lockOf('orbits:pathGlow') || undefined}
+          checked={value.orbits.pathGlow}
+          onChange={(v) => set({ pathGlow: v })}
+        />
+        <Toggle
+          label="Holo orbits"
+          hint="Orbit lines flow with moving light"
+          lock={lockOf('orbits:holo') || undefined}
+          checked={value.orbits.holo}
+          onChange={(v) => set({ holo: v })}
+        />
+        <Toggle
+          label="Comet dust"
+          hint="Glowing dust trails behind every song cover in your orbit"
+          lock={lockOf('orbits:cometDust') || undefined}
+          checked={value.orbits.cometDust}
+          onChange={(v) => set({ cometDust: v })}
+        />
       </Group>
     </>
   );
 }
 
-function SkyTab({ value, onChange }: { value: Customization; onChange: (next: Customization) => void }) {
+function SkyTab({ value, lockOf, onChange }: { value: Customization; lockOf: LockOf; onChange: (next: Customization) => void }) {
   const set = (patch: Partial<SkySettings>) => onChange({ ...value, sky: { ...value.sky, ...patch } });
   return (
     <>
@@ -417,17 +569,24 @@ function SkyTab({ value, onChange }: { value: Customization; onChange: (next: Cu
               background: `radial-gradient(circle at 30% 32%, rgb(${c[0].join(',')}) 0%, transparent 62%), radial-gradient(circle at 72% 68%, rgb(${c[1].join(',')}) 0%, transparent 64%), radial-gradient(circle at 58% 90%, rgb(${c[2].join(',')}) 0%, transparent 58%), #06060d`,
             };
             const on = value.sky.nebulaTone === tone.id;
+            const lock = lockOf(`nebula:${tone.id}` as FeatureId);
             return (
               <button
                 key={tone.id}
                 type="button"
-                className={cn('cz-swatch', on && 'is-active')}
+                className={cn('cz-swatch', on && 'is-active', lock && 'is-locked')}
                 onClick={() => set({ nebulaTone: tone.id })}
+                disabled={!!lock}
                 aria-label={`${tone.name} nebula`}
                 aria-pressed={on}
-                title={tone.name}
+                title={lock ? `${tone.name} — Locked: ${lock}` : tone.name}
               >
                 <i style={style} />
+                {lock ? (
+                  <span className="cz-swatch-lock" aria-hidden="true">
+                    <Lock size={12} />
+                  </span>
+                ) : null}
               </button>
             );
           })}
@@ -491,6 +650,79 @@ function SkyTab({ value, onChange }: { value: Customization; onChange: (next: Cu
           step={0.05}
           display={value.sky.shooting === 0 ? 'Off' : value.sky.shooting < 0.35 ? 'Rare' : value.sky.shooting < 0.7 ? 'Often' : 'Storm'}
           onChange={(v) => set({ shooting: v })}
+        />
+      </Group>
+
+      <Group label="Atmosphere" hint="More light in the sky. Locked ones open with milestones or star points.">
+        <Slider
+          label="Aurora"
+          value={value.sky.aurora}
+          min={0}
+          max={1}
+          step={0.05}
+          lock={lockOf('sky:aurora') || undefined}
+          display={value.sky.aurora === 0 ? 'Off' : `${Math.round(value.sky.aurora * 100)}%`}
+          onChange={(v) => set({ aurora: v })}
+        />
+        <Slider
+          label="Milky Way band"
+          value={value.sky.milkyWay}
+          min={0}
+          max={1}
+          step={0.05}
+          lock={lockOf('sky:milkyWay') || undefined}
+          display={value.sky.milkyWay === 0 ? 'Off' : `${Math.round(value.sky.milkyWay * 100)}%`}
+          onChange={(v) => set({ milkyWay: v })}
+        />
+        <Slider
+          label="Meteor storm"
+          value={value.sky.meteorStorm}
+          min={0}
+          max={1}
+          step={0.05}
+          lock={lockOf('sky:meteorStorm') || undefined}
+          display={value.sky.meteorStorm === 0 ? 'Off' : `${Math.round(value.sky.meteorStorm * 100)}%`}
+          onChange={(v) => set({ meteorStorm: v })}
+        />
+        <Slider
+          label="Cosmic rift"
+          value={value.sky.cosmicRift}
+          min={0}
+          max={1}
+          step={0.05}
+          lock={lockOf('sky:cosmicRift') || undefined}
+          display={value.sky.cosmicRift === 0 ? 'Off' : `${Math.round(value.sky.cosmicRift * 100)}%`}
+          onChange={(v) => set({ cosmicRift: v })}
+        />
+        <Slider
+          label="Star rain"
+          value={value.sky.starRain}
+          min={0}
+          max={1}
+          step={0.05}
+          lock={lockOf('sky:starRain') || undefined}
+          display={value.sky.starRain === 0 ? 'Off' : `${Math.round(value.sky.starRain * 100)}%`}
+          onChange={(v) => set({ starRain: v })}
+        />
+        <Slider
+          label="Light pillars"
+          value={value.sky.pillars}
+          min={0}
+          max={1}
+          step={0.05}
+          lock={lockOf('sky:pillars') || undefined}
+          display={value.sky.pillars === 0 ? 'Off' : `${Math.round(value.sky.pillars * 100)}%`}
+          onChange={(v) => set({ pillars: v })}
+        />
+        <Slider
+          label="Solar wind"
+          value={value.sky.solarWind}
+          min={0}
+          max={1}
+          step={0.05}
+          lock={lockOf('sky:solarWind') || undefined}
+          display={value.sky.solarWind === 0 ? 'Off' : `${Math.round(value.sky.solarWind * 100)}%`}
+          onChange={(v) => set({ solarWind: v })}
         />
       </Group>
 
@@ -575,11 +807,129 @@ function CameraTab({ value, onChange }: { value: Customization; onChange: (next:
 
 /* ---------- panel ---------- */
 
-export function CustomizePanel({ value, onChange, onClose }: Props) {
+/** Milestones and the looks they unlock. Lock hints sit next to every locked control. */
+type ShopRow = StarShopItem & { owned: boolean; canBuy: boolean };
+
+function UnlocksTab({
+  states,
+  stats,
+  shop,
+  onBuy,
+  onBuyStar,
+}: {
+  states: MilestoneState[];
+  stats: LibraryStats;
+  shop: ShopRow[];
+  onBuy: (milestoneId: string) => void;
+  onBuyStar: (itemId: string) => void;
+}) {
+  const done = states.filter((s) => s.done).length;
+  return (
+    <>
+      <Group label="Star points" hint={`Listener stars earn star points: ${POINTS_PER_STAR} points for every star. Your own ratings never count.`}>
+        <div className="cz-points">
+          <div className="cz-points-main">
+            <span className="cz-points-value">{stats.starPoints.toLocaleString()}</span>
+            <span className="cz-points-label">star points to spend</span>
+          </div>
+          <div className="cz-points-break">
+            <span>
+              <strong>{stats.pointsEarned.toLocaleString()}</strong> earned from {stats.listenerStars.toLocaleString()} listener stars
+            </span>
+            <span>
+              <strong>{stats.pointsSpent.toLocaleString()}</strong> spent on unlocks and gifts
+            </span>
+          </div>
+        </div>
+      </Group>
+      <Group label="Star shop" hint="New effects you can only buy with star points. No milestone opens them.">
+        <div className="cz-shop">
+          {shop.map((s) => (
+            <div key={s.id} className={cn('cz-shop-item', s.owned && 'is-owned')}>
+              <div className="cz-shop-copy">
+                <span className="cz-shop-name">{s.name}</span>
+                <small>{s.blurb}</small>
+              </div>
+              {s.owned ? (
+                <span className="cz-shop-owned">
+                  <CheckCircle2 size={13} /> Owned
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  disabled={!s.canBuy}
+                  onClick={() => onBuyStar(s.id)}
+                  title={s.canBuy ? `Buy ${s.name} for ${s.cost} star points` : `You need ${s.cost - stats.starPoints} more star points`}
+                >
+                  <Sparkles size={13} /> Buy · {s.cost} ★
+                </button>
+              )}
+              {!s.owned && !s.canBuy ? <small className="cz-shop-short">{s.cost - stats.starPoints} more star points needed</small> : null}
+            </div>
+          ))}
+        </div>
+      </Group>
+      <Group label="Milestones" hint={`${done} of ${states.length} unlocked. Grow your library to open more looks, or unlock any milestone early with star points.`}>
+        <div className="cz-unlocks">
+          {states.map((m) => (
+            <div key={m.id} className={cn('cz-unlock', m.done && 'is-done')}>
+              <div className="cz-unlock-head">
+                <span className="cz-unlock-name">
+                  {m.done ? <CheckCircle2 size={14} /> : <Lock size={13} />} {m.name}
+                </span>
+                <span className="cz-unlock-count">
+                  {Math.min(m.current, m.target).toLocaleString()} / {m.target.toLocaleString()} {m.unit}
+                </span>
+              </div>
+              <div className="cz-unlock-bar" aria-hidden="true">
+                <i style={{ width: `${Math.round(m.pct * 100)}%` }} />
+              </div>
+              <p className="cz-unlock-reward">
+                {m.goal} <span aria-hidden="true">→</span> <strong>{m.reward}</strong>
+              </p>
+              {!m.done ? (
+                <div className="cz-unlock-buy">
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    disabled={stats.starPoints < m.cost}
+                    onClick={() => onBuy(m.id)}
+                    title={stats.starPoints < m.cost ? `You need ${m.cost - stats.starPoints} more star points` : `Unlock early for ${m.cost} star points`}
+                  >
+                    <Sparkles size={13} /> Unlock early · {m.cost} ★
+                  </button>
+                  {stats.starPoints < m.cost ? (
+                    <small className="cz-lock-note">{m.cost - stats.starPoints} more star points needed</small>
+                  ) : null}
+                </div>
+              ) : m.bought ? (
+                <span className="cz-unlock-bought">Unlocked with star points</span>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      </Group>
+      <p className="cz-unlock-foot">Locks apply to customization only. Uploading, sharing and the rest of orbit stay open to everyone.</p>
+    </>
+  );
+}
+
+export function CustomizePanel({ value, data, onChange, onClose, onBuyUnlock, onBuyStar }: Props) {
   const [tab, setTab] = useState<TabId>('star');
   const [themes, setThemes] = useState<SavedTheme[]>(() => readSavedThemes());
   const [themeName, setThemeName] = useState('');
   const untouched = isDefaultCustomization(value);
+  const stats = useMemo(() => libraryStats(data), [data]);
+  const milestones = useMemo(() => milestoneStates(stats), [stats]);
+  const shop: ShopRow[] = useMemo(
+    () => STAR_SHOP.map((s) => ({ ...s, owned: stats.unlocked.includes(s.id), canBuy: stats.starPoints >= s.cost })),
+    [stats],
+  );
+  const lockOf: LockOf = (feature) => {
+    const lock = featureLock(feature, stats);
+    return lock.locked ? lockNote(lock) : '';
+  };
   const isPreset = (presetValue: Customization) => JSON.stringify(presetValue) === JSON.stringify(value);
   const full = themes.length >= MAX_SAVED_THEMES;
 
@@ -633,15 +983,22 @@ export function CustomizePanel({ value, onChange, onClose }: Props) {
               {SCENE_PRESETS.map((preset) => {
                 const p = preset.value;
                 const on = isPreset(p);
+                const lock = lockOf(`preset:${preset.id}` as FeatureId);
                 return (
                   <button
                     key={preset.id}
                     type="button"
-                    className={cn('cz-preset', on && 'is-active')}
+                    className={cn('cz-preset', on && 'is-active', lock && 'is-locked')}
                     onClick={() => onChange(p)}
+                    disabled={!!lock}
                     aria-pressed={on}
-                    title={preset.blurb}
+                    title={lock ? `${preset.blurb} — Locked: ${lock}` : preset.blurb}
                   >
+                    {lock ? (
+                      <span className="cz-preset-lock" aria-hidden="true">
+                        <Lock size={11} />
+                      </span>
+                    ) : null}
                     <span
                       className="cz-preset-art"
                       style={
@@ -757,15 +1114,20 @@ export function CustomizePanel({ value, onChange, onClose }: Props) {
           </div>
 
           <div className="cz-tab-body" role="tabpanel" key={tab}>
-            {tab === 'star' && <StarTab value={value} onChange={onChange} />}
-            {tab === 'orbits' && <OrbitsTab value={value} onChange={onChange} />}
-            {tab === 'sky' && <SkyTab value={value} onChange={onChange} />}
+            {tab === 'star' && <StarTab value={value} lockOf={lockOf} onChange={onChange} />}
+            {tab === 'orbits' && <OrbitsTab value={value} lockOf={lockOf} onChange={onChange} />}
+            {tab === 'sky' && <SkyTab value={value} lockOf={lockOf} onChange={onChange} />}
             {tab === 'motion' && <CameraTab value={value} onChange={onChange} />}
+            {tab === 'unlocks' && <UnlocksTab states={milestones} stats={stats} shop={shop} onBuy={onBuyUnlock} onBuyStar={onBuyStar} />}
           </div>
         </div>
 
         <footer className="cz-foot">
-          <button type="button" className="cz-random" onClick={() => onChange(randomizeCustomization())}>
+          <button
+            type="button"
+            className="cz-random"
+            onClick={() => onChange(randomizeCustomization((feature) => !featureLock(feature, stats).locked))}
+          >
             <Shuffle size={15} />
             Surprise me
           </button>

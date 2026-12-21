@@ -21,6 +21,8 @@ export type Friend = {
   /** the look this friend chose for their own system and sky */
   look: Customization;
   tracks: Track[];
+  /** the track this friend is listening to right now */
+  nowPlayingId: string;
 };
 
 const base = seed.tracks as unknown as Track[];
@@ -28,6 +30,19 @@ const base = seed.tracks as unknown as Track[];
 function make(friendId: string, name: string, n: number, baseIndex: number, title: string, coverIndex: number): Track {
   const b = base[baseIndex % base.length];
   const cover = base[coverIndex % base.length].artwork;
+  // Fixed demo numbers per friend track, so zooming into a friend's star shows real stats.
+  const rnd = (k: number) => {
+    let h = 2166136261;
+    const s = `${friendId}:${n}:${k}`;
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    return (h >>> 0) / 4294967296;
+  };
+  const plays = 60 + Math.round(rnd(1) * 1400);
+  const listeners = Math.round(8 + rnd(2) * 180);
+  const ratingsCount = 2 + Math.round(rnd(3) * 22);
+  const avg = 3.5 + rnd(4) * 1.5; // 3.5 to 5.0 stars from listeners
+  const ratingsSum = Math.round(avg * ratingsCount);
+  const ratingsFive = Math.max(0, Math.min(ratingsCount, Math.round(ratingsCount * Math.max(0, (avg - 3.4) / 1.6))));
   return {
     ...b,
     id: `fr_${friendId}_${n}`,
@@ -37,9 +52,13 @@ function make(friendId: string, name: string, n: number, baseIndex: number, titl
     projectId: null,
     folderId: null,
     favorite: false,
+    rating: 0,
+    ratingsSum,
+    ratingsCount,
+    ratingsFive,
     notes: '',
-    plays: 0,
-    listeners: 0,
+    plays,
+    listeners,
     deletedAt: null,
     versions: [],
   };
@@ -75,14 +94,18 @@ function friend(
   lift: number,
   look: Customization,
   titles: [string, number, number][],
+  /** index of the track this friend is listening to now */
+  nowPlaying: number,
 ): Friend {
+  const tracks = titles.map(([title, baseIndex, coverIndex], i) => make(id, name, i, baseIndex, title, coverIndex));
   return {
     id,
     name,
     handle,
     pos: [Math.cos(angle) * radius, lift, Math.sin(angle) * radius],
     look,
-    tracks: titles.map(([title, baseIndex, coverIndex], i) => make(id, name, i, baseIndex, title, coverIndex)),
+    tracks,
+    nowPlayingId: tracks[Math.min(tracks.length - 1, Math.max(0, nowPlaying))].id,
   };
 }
 
@@ -129,6 +152,7 @@ export const FRIENDS: Friend[] = [
       ['Glass Hours', 1, 7],
       ['Midnight Bus', 8, 2],
     ],
+    1,
   ),
   friend(
     'priya',
@@ -173,6 +197,7 @@ export const FRIENDS: Friend[] = [
       ['Slow Bloom', 5, 8],
       ['Night Market', 7, 4],
     ],
+    2,
   ),
   friend(
     'theo',
@@ -216,6 +241,7 @@ export const FRIENDS: Friend[] = [
       ['Pine and Static', 5, 5],
       ['Thaw', 8, 1],
     ],
+    1,
   ),
   friend(
     'noor',
@@ -259,6 +285,7 @@ export const FRIENDS: Friend[] = [
       ['Warm Wire', 6, 7],
       ['Last Train Home', 1, 3],
     ],
+    0,
   ),
   friend(
     'eli',
@@ -302,6 +329,7 @@ export const FRIENDS: Friend[] = [
       ['Porch Light', 2, 4],
       ['Second Wind', 5, 2],
     ],
+    2,
   ),
 ];
 

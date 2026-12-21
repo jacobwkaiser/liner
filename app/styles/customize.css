@@ -956,3 +956,327 @@
     animation: none;
   }
 }
+
+/* ---------- Locked looks and milestone unlocks ---------- */
+.cz-lock-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  font-weight: 500;
+  color: rgba(255, 214, 140, 0.82);
+}
+
+.cz-lock-note svg {
+  flex-shrink: 0;
+  opacity: 0.9;
+}
+
+.cz-slider.is-locked,
+.cz-toggle.is-locked,
+.cz-field.is-locked {
+  cursor: default;
+}
+
+.cz-slider.is-locked .cz-value {
+  opacity: 0.6;
+}
+
+.cz-slider.is-locked input[type='range'] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.cz-toggle.is-locked .cz-label {
+  opacity: 0.62;
+}
+
+.cz-toggle.is-locked .cz-switch {
+  opacity: 0.5;
+}
+
+.cz-seg button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.cz-preset {
+  position: relative;
+}
+
+.cz-preset:disabled {
+  cursor: default;
+}
+
+.cz-preset.is-locked .cz-preset-art {
+  filter: saturate(0.35) brightness(0.72);
+}
+
+.cz-preset.is-locked:hover .cz-preset-art {
+  transform: none;
+}
+
+.cz-preset.is-locked .cz-preset-name {
+  opacity: 0.55;
+}
+
+.cz-preset-lock {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(10, 10, 18, 0.72);
+  color: rgba(255, 214, 140, 0.95);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.2),
+    0 4px 10px -4px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.cz-swatch {
+  position: relative;
+}
+
+.cz-swatch.is-locked {
+  cursor: default;
+}
+
+.cz-swatch.is-locked i,
+.cz-swatch.is-locked:hover i {
+  filter: saturate(0.3) brightness(0.6);
+  opacity: 0.78;
+  transform: none;
+}
+
+.cz-swatch.is-locked:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+.cz-swatch-lock {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 224, 170, 0.95);
+  pointer-events: none;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+
+/* Unlocks tab */
+.cz-unlocks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cz-unlock {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}
+
+.cz-unlock.is-done {
+  background: rgba(125, 255, 192, 0.06);
+}
+
+.cz-unlock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cz-unlock-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(247, 246, 243, 0.92);
+}
+
+.cz-unlock.is-done .cz-unlock-name svg {
+  color: #7dffc0;
+}
+
+.cz-unlock:not(.is-done) .cz-unlock-name svg {
+  color: rgba(255, 214, 140, 0.9);
+}
+
+.cz-unlock-count {
+  font-size: 11px;
+  color: rgba(247, 246, 243, 0.5);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.cz-unlock-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.cz-unlock-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #7dffc0, #8ab0ff);
+  transition: width 300ms var(--ease);
+}
+
+.cz-unlock-reward {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgba(247, 246, 243, 0.6);
+}
+
+.cz-unlock-reward strong {
+  color: rgba(247, 246, 243, 0.9);
+  font-weight: 600;
+}
+
+.cz-unlock-foot {
+  margin: 14px 2px 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: rgba(247, 246, 243, 0.42);
+}
+
+/* Star points and early unlocks in the Unlocks tab */
+.cz-points {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(255, 201, 60, 0.14), rgba(255, 122, 74, 0.08));
+  border: 1px solid rgba(255, 201, 60, 0.32);
+}
+
+.cz-points-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.cz-points-value {
+  font-size: 28px;
+  font-weight: 650;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.cz-points-label {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.cz-points-break {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cz-points-break strong {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.cz-unlock-buy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.cz-unlock-buy .btn {
+  gap: 5px;
+}
+
+.cz-unlock-bought {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+/* Star shop list in the Unlocks tab */
+.cz-shop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cz-shop-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.cz-shop-item.is-owned {
+  border-color: rgba(255, 201, 60, 0.35);
+}
+
+.cz-shop-copy {
+  flex: 1 1 160px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cz-shop-name {
+  font-size: 13.5px;
+  font-weight: 620;
+  color: var(--ink);
+}
+
+.cz-shop-copy small {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.cz-shop-item .btn {
+  gap: 5px;
+}
+
+.cz-shop-owned {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.cz-shop-short {
+  flex-basis: 100%;
+  font-size: 11px;
+  color: var(--muted);
+}

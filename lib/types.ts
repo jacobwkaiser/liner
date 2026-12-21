@@ -7,6 +7,8 @@ export type TrackVersion = {
   peaks: number[];
   createdAt: string;
   note?: string;
+  /** The name of the audio file that was imported for this version. */
+  originalFileName?: string;
 };
 
 export type Track = {
@@ -19,6 +21,8 @@ export type Track = {
   discNumber?: number;
   artwork: string;
   audioUrl: string;
+  /** The name of the audio file that was imported, so the file can be found again. */
+  originalFileName?: string;
   duration: number;
   size: number;
   mime: string;
@@ -27,7 +31,20 @@ export type Track = {
   currentVersionId: string;
   versions: TrackVersion[];
   notes: string;
-  favorite: boolean;
+  /** Old single on/off favorite. Kept so old libraries load. Use `rating` instead. */
+  favorite?: boolean;
+  /** Your own rating for this track, from 1 to 5 stars. 0 means not rated. */
+  rating?: number;
+  /** Sum of star ratings from listeners on share links. */
+  ratingsSum?: number;
+  /** How many listeners have rated this track on share links. */
+  ratingsCount?: number;
+  /** How many listener ratings were 5 stars. Missing in old libraries; treat as 0. */
+  ratingsFive?: number;
+  /** Cover flair for this song, or missing for none. See lib/flair.ts. */
+  flair?: string;
+  /** Pinned tracks stay at the top of lists. */
+  pinned?: boolean;
   bpm: number | null;
   musicalKey: string;
   plays: number;
@@ -48,6 +65,10 @@ export type Project = {
   discs?: number;
   tags: string[];
   credits: string;
+  /** Cover flair for this album, or missing for none. See lib/flair.ts. */
+  flair?: string;
+  /** Pinned projects stay at the top of lists. */
+  pinned?: boolean;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
@@ -94,6 +115,30 @@ export type User = {
   handle: string;
   email: string;
   studioName: string;
+  /** Profile photo as a small image data URL, saved in this browser. */
+  avatar?: string;
+  /** Chosen avatar frame. See lib/profileFlair.ts. */
+  flair?: string;
+  /** Chosen avatar effect. See lib/profileFlair.ts. */
+  fx?: string;
+};
+
+/** A gift bought with star points and sent to a friend: a flair (frame) and/or a reward (fx). */
+export type StarGift = {
+  id: string;
+  friendId: string;
+  flair?: string;
+  fx?: string;
+  /** Star points paid for this gift. */
+  cost: number;
+  at: string;
+};
+
+/** Star points: what you unlocked early and what you sent to friends. */
+export type StarLedger = {
+  /** Milestone ids unlocked early with star points. */
+  unlocked: string[];
+  gifts: StarGift[];
 };
 
 export type Db = {
@@ -103,6 +148,8 @@ export type Db = {
   tracks: Track[];
   shares: Share[];
   activity: ActivityItem[];
+  /** Star points ledger. Missing in old libraries; treat as empty. */
+  stars?: StarLedger;
   createdAt: string;
   updatedAt: string;
 };
@@ -121,6 +168,9 @@ export type PublicTrack = {
   artwork: string;
   bpm: number | null;
   musicalKey: string;
+  /** Sum of star ratings from listeners. Divide by `ratingsCount` for the average. */
+  ratingsSum: number;
+  ratingsCount: number;
 };
 
 export type PublicOwner = {
@@ -176,7 +226,7 @@ export type LockedSharePayload = {
 };
 
 export type TrackPatch = Partial<
-  Pick<Track, 'title' | 'projectId' | 'folderId' | 'discNumber' | 'notes' | 'bpm' | 'musicalKey' | 'artwork' | 'favorite'>
+  Pick<Track, 'title' | 'projectId' | 'folderId' | 'discNumber' | 'notes' | 'bpm' | 'musicalKey' | 'artwork' | 'rating'>
 >;
 
 export type ProjectPatch = Partial<

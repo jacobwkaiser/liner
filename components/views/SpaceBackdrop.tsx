@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, type CSSProperties } from 'react';
-import { DEFAULT_CUSTOMIZATION, nebulaBackground, type SkySettings } from '@/lib/customize';
+import { DEFAULT_CUSTOMIZATION, NEBULA_TONES, nebulaBackground, type SkySettings } from '@/lib/customize';
 
 type Star = {
   x: number;
@@ -58,7 +58,7 @@ export function SpaceBackdrop({ sky = DEFAULT_CUSTOMIZATION.sky, parallax = 1, l
   const parallaxRef = useRef(parallax);
   parallaxRef.current = parallax;
 
-  const { starDensity, starBrightness, starTint, twinkle, shooting } = sky;
+  const { starDensity, starBrightness, starTint, twinkle, shooting, meteorStorm = 0, cosmicRift = 0 } = sky;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -193,11 +193,11 @@ export function SpaceBackdrop({ sky = DEFAULT_CUSTOMIZATION.sky, parallax = 1, l
       ctx.globalAlpha = 1;
 
       if (!reduce) {
-        if (shooting > 0) {
+        if (shooting > 0 || meteorStorm > 0) {
           spawnIn -= dt;
           if (spawnIn <= 0) {
             launch();
-            spawnIn = (0.35 + Math.random() * 1.9) / (0.35 + shooting * 1.9);
+            spawnIn = (0.35 + Math.random() * 1.9) / (0.35 + shooting * 1.9 + meteorStorm * 2.2);
           }
         }
         if (streaks.length) {
@@ -255,9 +255,24 @@ export function SpaceBackdrop({ sky = DEFAULT_CUSTOMIZATION.sky, parallax = 1, l
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('resize', onResize);
     };
-  }, [starDensity, starBrightness, starTint, twinkle, shooting, lite]);
+  }, [starDensity, starBrightness, starTint, twinkle, shooting, meteorStorm, lite]);
 
   const spaceVars = { '--space-bg': sky.background } as CSSProperties;
+  // Colours for the aurora ribbons and the Milky Way band follow the chosen nebula tone.
+  const tone = NEBULA_TONES.find((t) => t.id === sky.nebulaTone) ?? NEBULA_TONES[0];
+  const rgb = (c?: [number, number, number]) => (c ?? [255, 255, 255]).join(', ');
+  const auroraStyle = {
+    opacity: Math.min(1, Math.max(0, sky.aurora ?? 0)) * 0.95,
+    '--ar1': '90, 255, 180',
+    '--ar2': rgb(tone.colors[0]),
+    '--ar3': rgb(tone.colors[1]),
+  } as CSSProperties;
+  const bandStyle = {
+    opacity: Math.min(1, Math.max(0, sky.milkyWay ?? 0)),
+    '--band1': rgb(tone.colors[2]),
+    '--band2': rgb(tone.colors[0]),
+    '--band-star': starTints(sky.starTint)[1],
+  } as CSSProperties;
 
   return (
     <div className="space" aria-hidden="true" style={spaceVars}>
@@ -270,7 +285,43 @@ export function SpaceBackdrop({ sky = DEFAULT_CUSTOMIZATION.sky, parallax = 1, l
       <div className="space-nebula" style={{ animationDuration: `${(140 / Math.max(0.2, sky.nebulaSpeed)).toFixed(2)}s` }}>
         <div className="space-nebula-inner" style={{ filter: `url(#${warp})`, backgroundImage: nebulaBackground(sky) }} />
       </div>
+      {cosmicRift > 0 && (
+        <div className="space-rift" style={{ opacity: Math.min(1, Math.max(0, cosmicRift)) } as CSSProperties} aria-hidden="true" />
+      )}
+      {(sky.milkyWay ?? 0) > 0 && <div className="space-band" style={bandStyle} />}
+      {(sky.aurora ?? 0) > 0 && (
+        <div className="space-aurora" style={auroraStyle} aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </div>
+      )}
+      {(sky.pillars ?? 0) > 0 && (
+        <div
+          className="space-pillars"
+          style={{ opacity: Math.min(1, Math.max(0, sky.pillars)), '--pl1': rgb(tone.colors[0]), '--pl2': rgb(tone.colors[1]) } as CSSProperties}
+          aria-hidden="true"
+        >
+          {Array.from({ length: 6 }, (_, i) => (
+            <i key={i} style={{ '--pi': i } as CSSProperties} />
+          ))}
+        </div>
+      )}
       <canvas ref={canvasRef} className="space-stars" />
+      {(sky.starRain ?? 0) > 0 && (
+        <div className="space-starrain" style={{ opacity: Math.min(1, Math.max(0, sky.starRain)) } as CSSProperties} aria-hidden="true">
+          {Array.from({ length: 18 }, (_, i) => (
+            <i key={i} style={{ '--ri': i } as CSSProperties} />
+          ))}
+        </div>
+      )}
+      {meteorStorm > 0 && (
+        <div className="space-meteors" style={{ opacity: Math.min(1, Math.max(0, meteorStorm)) } as CSSProperties} aria-hidden="true">
+          {Array.from({ length: 10 }, (_, i) => (
+            <i key={i} style={{ '--mi': i } as CSSProperties} />
+          ))}
+        </div>
+      )}
       <div className="space-vignette" />
       <div className="space-grain-mask">
         <div className="space-grain space-grain-light" />

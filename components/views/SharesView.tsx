@@ -20,7 +20,6 @@ type SharesViewProps = {
   currentId: string | null;
   isPlaying: boolean;
   onPlayTrack: (trackId: string, queueIds: string[]) => void;
-  onToggleFavorite: (trackId: string) => void;
   onOpenTrack: (trackId: string) => void;
   onCopy: (text: string, message?: string) => void;
   onOpenSettings: (targetType: 'project' | 'track', targetId: string) => void;
@@ -34,7 +33,6 @@ export function SharesView({
   currentId,
   isPlaying,
   onPlayTrack,
-  onToggleFavorite,
   onOpenTrack,
   onCopy,
   onOpenSettings,

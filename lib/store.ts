@@ -11,19 +11,30 @@ export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 export const DB_PATH = path.join(DATA_DIR, 'db.json');
 export const SEED_PATH = path.join(DATA_DIR, 'seed.json');
 
+/** Old libraries kept a single on/off favorite star. Treat it as a 5 star rating. */
+function migrateDb(db: Db): Db {
+  for (const track of db.tracks) {
+    if (track.favorite && !track.rating) track.rating = 5;
+  }
+  if (!db.stars) db.stars = { unlocked: [], gifts: [] };
+  if (!Array.isArray(db.stars.unlocked)) db.stars.unlocked = [];
+  if (!Array.isArray(db.stars.gifts)) db.stars.gifts = [];
+  return db;
+}
+
 export async function readDb(): Promise<Db> {
   try {
     const raw = await fs.readFile(DB_PATH, 'utf8');
-    return JSON.parse(raw) as Db;
+    return migrateDb(JSON.parse(raw) as Db);
   } catch {
     const raw = await fs.readFile(SEED_PATH, 'utf8');
-    return JSON.parse(raw) as Db;
+    return migrateDb(JSON.parse(raw) as Db);
   }
 }
 
 export async function readSeed(): Promise<Db> {
   const raw = await fs.readFile(SEED_PATH, 'utf8');
-  return JSON.parse(raw) as Db;
+  return migrateDb(JSON.parse(raw) as Db);
 }
 
 export async function writeDb(db: Db): Promise<void> {

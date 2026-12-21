@@ -17,10 +17,11 @@ import {
   Volume2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { apiRecordPlay, apiShare, errorMessage } from '@/lib/client';
+import { apiRateShare, apiRecordPlay, apiShare, errorMessage } from '@/lib/client';
 import { clamp, cn, formatDuration, formatLongDuration, formatNumber, initials, pluralize } from '@/lib/format';
 import type { LockedSharePayload, PublicOwner, SharePayload } from '@/lib/types';
 import { Logo } from './Logo';
+import { StarRating } from './StarRating';
 import { Equalizer, Waveform } from './Waveform';
 
 type PageState =
@@ -136,6 +137,10 @@ export function SharePageClient({ token }: { token: string }) {
   const [volume, setVolume] = useState(0.85);
   const [error, setError] = useState<string | null>(null);
   const [countedIds, setCountedIds] = useState<Set<string>>(new Set());
+  // Star ratings this listener gave, kept in this browser.
+  const [myRatings, setMyRatings] = useState<Record<string, number>>({});
+  const [ratingBusy, setRatingBusy] = useState<string | null>(null);
+  const [rateNote, setRateNote] = useState<string | null>(null);
 
   const tokenRef = useRef(token);
   tokenRef.current = token;
@@ -154,6 +159,41 @@ export function SharePageClient({ token }: { token: string }) {
   const currentTrackRef = useRef(currentTrack);
   currentTrackRef.current = currentTrack;
 
+  // Send a 1 to 5 star rating for one track. One rating per track per browser.
+  const rateTrack = async (trackId: string, stars: number) => {
+    if (myRatings[trackId] || ratingBusy) return;
+    setRatingBusy(trackId);
+    setRateNote(null);
+    try {
+      const res = await apiRateShare(token, trackId, stars, passwordRef.current);
+      setState((prev) =>
+        prev.kind === 'ready'
+          ? {
+              ...prev,
+              payload: {
+                ...prev.payload,
+                tracks: prev.payload.tracks.map((t) =>
+                  t.id === trackId ? { ...t, ratingsSum: res.ratingsSum, ratingsCount: res.ratingsCount } : t,
+                ),
+              },
+            }
+          : prev,
+      );
+      const next = { ...myRatings, [trackId]: stars };
+      setMyRatings(next);
+      try {
+        localStorage.setItem(`orbit.ratings.${token}`, JSON.stringify(next));
+      } catch {
+        /* storage may be off; the rating still counts for this visit */
+      }
+      setRateNote('Thanks. Your rating was sent.');
+    } catch (err) {
+      setRateNote(errorMessage(err));
+    } finally {
+      setRatingBusy(null);
+    }
+  };
+
   // Initial fetch.
   useEffect(() => {
     let active = true;
@@ -164,6 +204,14 @@ export function SharePageClient({ token }: { token: string }) {
     recordedRef.current = new Set();
     setCountedIds(new Set());
     setUnlockPassword(undefined);
+    setRateNote(null);
+    try {
+      const raw = localStorage.getItem(`orbit.ratings.${token}`);
+      const saved = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+      setMyRatings(saved && typeof saved === 'object' ? saved : {});
+    } catch {
+      setMyRatings({});
+    }
     apiShare(token)
       .then((res) => {
         if (!active) return;
@@ -616,10 +664,48 @@ export function SharePageClient({ token }: { token: string }) {
                           <Download size={16} />
                         </a>
                       ) : null}
+                      <div className="share-track-rate">
+                        <span className={cn('share-rate-avg', t.ratingsCount === 0 && 'is-empty')}>
+                          {t.ratingsCount > 0 ? (
+                            <>
+                              <StarRating
+                                value={Math.round((t.ratingsSum / t.ratingsCount) * 2) / 2}
+                                readOnly
+                                size={13}
+                                label={`Average ${(t.ratingsSum / t.ratingsCount).toFixed(1)} out of 5 stars`}
+                              />
+                              <strong>{(t.ratingsSum / t.ratingsCount).toFixed(1)}</strong>
+                              <small>from {pluralize(t.ratingsCount, 'rating')}</small>
+                            </>
+                          ) : (
+                            'Not rated yet'
+                          )}
+                        </span>
+                        {myRatings[t.id] ? (
+                          <span className="share-rate-mine">
+                            <Check size={13} /> You rated {myRatings[t.id]} star{myRatings[t.id] > 1 ? 's' : ''}
+                          </span>
+                        ) : (
+                          <span className="share-rate-pick">
+                            <span>Rate this song</span>
+                            <StarRating
+                              value={0}
+                              onChange={(stars) => void rateTrack(t.id, stars)}
+                              size={17}
+                              label={`Rate ${t.title} from 1 to 5 stars`}
+                            />
+                          </span>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
               </div>
+              {rateNote && (
+                <p className="share-counted-note" role="status">
+                  <Check size={13} /> {rateNote}
+                </p>
+              )}
               {countedIds.size > 0 && (
                 <p className="share-counted-note">
                   <Check size={13} /> Your listen was counted. {payload.owner.name} can see that someone tuned in.

@@ -98,7 +98,7 @@
   .track-table .track-row,
   .track-table.no-project .track-head,
   .track-table.no-project .track-row {
-    grid-template-columns: 38px 42px minmax(0, 1fr) 72px;
+    grid-template-columns: 38px 42px minmax(0, 1fr) 96px;
     column-gap: 10px;
   }
 
@@ -426,7 +426,7 @@
 
   .track-table .track-row,
   .track-table.no-project .track-row {
-    grid-template-columns: 34px 40px minmax(0, 1fr) 66px;
+    grid-template-columns: 34px 40px minmax(0, 1fr) 72px;
     column-gap: 8px;
     padding: 8px 6px;
   }

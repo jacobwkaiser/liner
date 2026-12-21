@@ -64,17 +64,17 @@ function startServer(dataDir, port) {
   });
 }
 
-function waitForServer(port, tries = 80) {
+function waitForServer(port, tries = 300) {
   return new Promise((resolve, reject) => {
     const attempt = (left) => {
       const req = http.get(`http://127.0.0.1:${port}/api/library`, (res) => {
         res.resume();
         if (res.statusCode === 200) resolve();
-        else if (left > 0) setTimeout(() => attempt(left - 1), 250);
+        else if (left > 0) setTimeout(() => attempt(left - 1), 60);
         else reject(new Error(`status ${res.statusCode}`));
       });
       req.on('error', () => {
-        if (left > 0) setTimeout(() => attempt(left - 1), 250);
+        if (left > 0) setTimeout(() => attempt(left - 1), 60);
         else reject(new Error('no response'));
       });
       req.setTimeout(1000, () => req.destroy());
@@ -91,8 +91,10 @@ function allowMediaPermissions() {
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowed.includes(permission));
 }
 
-function createWindow(port) {
-  const base = `http://127.0.0.1:${port}`;
+// A dark placeholder shown while the local server wakes up, so the window opens right away.
+const SPLASH_HTML = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{height:100%;margin:0;background:#0B0B0D;color:#F7F6F3;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;display:grid;place-items:center}span{font-size:44px;font-weight:600;letter-spacing:-0.04em;opacity:.92;animation:p 1.6s ease-in-out infinite}@keyframes p{0%,100%{opacity:.55}50%{opacity:1}}</style></head><body><span>orbit</span></body></html>`;
+
+function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -109,6 +111,12 @@ function createWindow(port) {
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+  mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(SPLASH_HTML)}`);
+}
+
+function loadApp(port) {
+  if (!mainWindow) return;
+  const base = `http://127.0.0.1:${port}`;
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (!url.startsWith(base)) shell.openExternal(url);
     return { action: 'deny' };
@@ -135,6 +143,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
     allowMediaPermissions();
+    createWindow();
     const port = await findFreePort();
     const dataDir = prepareDataDir();
     startServer(dataDir, port);
@@ -145,7 +154,7 @@ if (!app.requestSingleInstanceLock()) {
       app.quit();
       return;
     }
-    createWindow(port);
+    loadApp(port);
   });
 
   app.on('window-all-closed', () => app.quit());

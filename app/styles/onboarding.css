@@ -390,3 +390,48 @@
     transform: none !important;
   }
 }
+
+/* Profile row at the top of the stage profile popover: opens the profile editor */
+.stage-profile .stage-profile-id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 0;
+  margin: 0 0 6px;
+  padding: 0 0 14px;
+  text-align: left;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.stage-profile .stage-profile-id:hover strong {
+  text-decoration: underline;
+}
+
+.stage-profile .stage-profile-id-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.stage-profile .stage-profile-id strong {
+  display: block;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.stage-profile .stage-profile-id .profile-avatar {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: inherit;
+  font-weight: 600;
+}
+
+.stage-profile .profile-avatar {
+  display: inline-flex;
+  flex-shrink: 0;
+}

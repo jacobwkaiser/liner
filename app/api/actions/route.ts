@@ -9,7 +9,11 @@ import {
   sanitizeDb,
   writeDb,
 } from '@/lib/store';
-import type { ActivityItem, Db, Project, Share, Track, TrackVersion } from '@/lib/types';
+import { FRIENDS } from '@/lib/friends';
+import { PROFILE_FLAIRS, PROFILE_FX, giftCost } from '@/lib/profileFlair';
+import { flairDef, flairFeature } from '@/lib/flair';
+import type { ActivityItem, Db, Project, Share, StarGift, Track, TrackVersion } from '@/lib/types';
+import { MILESTONES, STAR_SHOP, featureLock, libraryStats, lockNote } from '@/lib/unlocks';
 
 export const dynamic = 'force-dynamic';
 
@@ -76,10 +80,132 @@ export async function POST(request: Request) {
 
   try {
     switch (action) {
-      case 'toggleFavorite': {
-        const track = db.tracks.find((t) => t.id === body.trackId);
+      case 'setRating': {
+        // Your own 1–5 star rating. 0 clears it.
+        const track = db.tracks.find((t) => t.id === body.trackId && !t.deletedAt);
         if (!track) throw new ActionError('Track not found.', 404);
-        track.favorite = !track.favorite;
+        const stars = Math.round(Number(body.rating));
+        track.rating = Number.isFinite(stars) && stars > 0 ? Math.min(5, Math.max(1, stars)) : 0;
+        break;
+      }
+
+      case 'togglePinTrack': {
+        const track = db.tracks.find((t) => t.id === body.trackId && !t.deletedAt);
+        if (!track) throw new ActionError('Track not found.', 404);
+        track.pinned = !track.pinned;
+        break;
+      }
+
+      case 'togglePinProject': {
+        const project = db.projects.find((p) => p.id === body.projectId && !p.deletedAt);
+        if (!project) throw new ActionError('Project not found.', 404);
+        project.pinned = !project.pinned;
+        break;
+      }
+
+      case 'buyUnlock': {
+        // Spend star points (earned from listener stars) to open a locked look early.
+        const milestone = MILESTONES.find((m) => m.id === body.milestoneId);
+        if (!milestone) throw new ActionError('Milestone not found.', 404);
+        if (!db.stars) db.stars = { unlocked: [], gifts: [] };
+        const stats = libraryStats(db);
+        if (stats[milestone.metric] >= milestone.target) throw new ActionError('You already earned that milestone.');
+        if (stats.unlocked.includes(milestone.id)) throw new ActionError('That look is already unlocked.');
+        if (stats.starPoints < milestone.cost) {
+          throw new ActionError(`You need ${milestone.cost - stats.starPoints} more star points.`);
+        }
+        db.stars.unlocked.push(milestone.id);
+        pushActivity(db, now, {
+          kind: 'note',
+          text: `Unlocked ${milestone.name} with star points`,
+          detail: `${milestone.reward} \u00b7 -${milestone.cost} star points`,
+          actor: 'You',
+        });
+        break;
+      }
+
+      case 'buyStarItem': {
+        // Spend star points on a star shop effect. Star points are the only way to get one.
+        const item = STAR_SHOP.find((s) => s.id === body.itemId);
+        if (!item) throw new ActionError('That star shop item does not exist.', 404);
+        if (!db.stars) db.stars = { unlocked: [], gifts: [] };
+        const stats = libraryStats(db);
+        if (stats.unlocked.includes(item.id)) throw new ActionError('You already own that effect.');
+        if (stats.starPoints < item.cost) {
+          throw new ActionError(`You need ${item.cost - stats.starPoints} more star points.`);
+        }
+        db.stars.unlocked.push(item.id);
+        pushActivity(db, now, {
+          kind: 'note',
+          text: `Bought ${item.name} from the star shop`,
+          detail: `${item.blurb} \u00b7 -${item.cost} star points`,
+          actor: 'You',
+        });
+        break;
+      }
+
+      case 'giftFlair': {
+        // Send a friend a flair (frame) and/or a reward (effect), paid with star points.
+        const friend = FRIENDS.find((f) => f.id === body.friendId);
+        if (!friend) throw new ActionError('Friend not found.', 404);
+        const flair = PROFILE_FLAIRS.find((f) => f.id === cleanString(body.flair, 30) && f.id !== 'none');
+        const fx = PROFILE_FX.find((f) => f.id === cleanString(body.fx, 30) && f.id !== 'none');
+        if (!flair && !fx) throw new ActionError('Pick a flair or a reward to send.');
+        if (!db.stars) db.stars = { unlocked: [], gifts: [] };
+        const cost = giftCost(flair?.id, fx?.id);
+        const stats = libraryStats(db);
+        if (stats.starPoints < cost) throw new ActionError(`You need ${cost - stats.starPoints} more star points.`);
+        const gift: StarGift = {
+          id: newId('gift'),
+          friendId: friend.id,
+          ...(flair ? { flair: flair.id } : {}),
+          ...(fx ? { fx: fx.id } : {}),
+          cost,
+          at: now,
+        };
+        db.stars.gifts.push(gift);
+        const names = [flair?.name, fx?.name].filter(Boolean).join(' and ');
+        pushActivity(db, now, {
+          kind: 'note',
+          text: `Sent ${names} to ${friend.name}`,
+          detail: `-${cost} star points`,
+          actor: 'You',
+        });
+        break;
+      }
+
+      case 'setFlair': {
+        // Pick a cover flair for one song or one album. 'none' removes it.
+        const kind = body.targetType === 'project' || body.targetType === 'album' ? 'album' : 'track';
+        const id = cleanString(body.id, 80);
+        const flair = cleanString(body.flair, 30);
+        if (kind === 'track') {
+          const track = db.tracks.find((t) => t.id === id && !t.deletedAt);
+          if (!track) throw new ActionError('Track not found.', 404);
+          if (flair === 'none') {
+            delete track.flair;
+            break;
+          }
+          const def = flairDef('track', flair);
+          if (!def) throw new ActionError('That song flair does not exist.');
+          const lock = featureLock(flairFeature('track', def.id), libraryStats(db));
+          if (lock.locked) throw new ActionError(`That flair is locked. ${lockNote(lock)}.`);
+          track.flair = def.id;
+          track.updatedAt = now;
+        } else {
+          const project = db.projects.find((p) => p.id === id && !p.deletedAt);
+          if (!project) throw new ActionError('Project not found.', 404);
+          if (flair === 'none') {
+            delete project.flair;
+            break;
+          }
+          const def = flairDef('album', flair);
+          if (!def) throw new ActionError('That album flair does not exist.');
+          const lock = featureLock(flairFeature('album', def.id), libraryStats(db));
+          if (lock.locked) throw new ActionError(`That flair is locked. ${lockNote(lock)}.`);
+          project.flair = def.id;
+          project.updatedAt = now;
+        }
         break;
       }
 
@@ -138,7 +264,10 @@ export async function POST(request: Request) {
         if (typeof patch.notes === 'string') track.notes = patch.notes.slice(0, 4000);
         if (typeof patch.musicalKey === 'string') track.musicalKey = patch.musicalKey.slice(0, 30);
         if (typeof patch.artwork === 'string') track.artwork = patch.artwork.slice(0, 300);
-        if (typeof patch.favorite === 'boolean') track.favorite = patch.favorite;
+        if (typeof patch.rating === 'number') {
+          const stars = Math.round(patch.rating);
+          track.rating = Number.isFinite(stars) && stars > 0 ? Math.min(5, Math.max(1, stars)) : 0;
+        }
         if ('bpm' in patch) {
           const bpm = patch.bpm === null || patch.bpm === '' ? null : Number(patch.bpm);
           track.bpm = bpm && Number.isFinite(bpm) && bpm > 20 && bpm < 300 ? Math.round(bpm) : null;
@@ -412,6 +541,37 @@ export async function POST(request: Request) {
           if (item) item.read = true;
         } else {
           for (const item of db.activity) item.read = true;
+        }
+        break;
+      }
+
+      // Admin testing goodies. These only fill in demo numbers or unlock looks.
+      case 'admin': {
+        const mode = cleanString(body.mode, 40);
+        const live = db.tracks.filter((t) => !t.deletedAt);
+        if (mode === 'points' || mode === 'max') {
+          if (!live.length) throw new ActionError('Add a song first, then try this.', 400);
+          // 100 five-star ratings = 500 listener stars = 1,000 star points.
+          const total = mode === 'points' ? 100 : live.length * 10;
+          live.forEach((t, i) => {
+            const add = mode === 'points' ? Math.floor(total / live.length) + (i < total % live.length ? 1 : 0) : 10;
+            if (add <= 0) return;
+            t.ratingsCount = (t.ratingsCount ?? 0) + add;
+            t.ratingsSum = (t.ratingsSum ?? 0) + add * 5;
+            t.ratingsFive = (t.ratingsFive ?? 0) + add;
+          });
+        } else if (mode === 'plays') {
+          if (!live.length) throw new ActionError('Add a song first, then try this.', 400);
+          live.forEach((t, i) => {
+            t.plays = (t.plays ?? 0) + 900 + i * 137;
+            t.listeners = (t.listeners ?? 0) + 120 + i * 11;
+          });
+        } else if (mode === 'unlock') {
+          const stars = (db.stars ??= { unlocked: [], gifts: [] });
+          const ids = [...MILESTONES.map((m) => m.id), ...STAR_SHOP.map((s) => s.id)];
+          stars.unlocked = Array.from(new Set([...stars.unlocked, ...ids]));
+        } else {
+          throw new ActionError('Unknown admin goodie.', 400);
         }
         break;
       }

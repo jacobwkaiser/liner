@@ -14,6 +14,7 @@ type ProjectsViewProps = {
   onPlayProject: (projectId: string, tracks: Track[]) => void;
   onShareProject: (projectId: string) => void;
   onEditProject: (projectId: string) => void;
+  onTogglePinProject: (projectId: string) => void;
   onNewProject: (folderId?: string | null) => void;
   onNewFolder: () => void;
   onEditFolder: (folder: Folder) => void;
@@ -29,6 +30,7 @@ export function ProjectsView({
   onPlayProject,
   onShareProject,
   onEditProject,
+  onTogglePinProject,
   onNewProject,
   onNewFolder,
   onEditFolder,
@@ -38,7 +40,11 @@ export function ProjectsView({
   const activeProjects = data.projects.filter((p) => !p.deletedAt);
   const visible = activeProjects
     .filter((p) => (folderFilter ? p.folderId === folderFilter : true))
-    .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+    .sort((a, b) => {
+      const pin = Number(!!b.pinned) - Number(!!a.pinned);
+      if (pin !== 0) return pin;
+      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+    });
 
   return (
     <div className="view projects-view">
@@ -127,6 +133,7 @@ export function ProjectsView({
                 onPlayAll={() => onPlayProject(project.id, tracks)}
                 onShare={() => onShareProject(project.id)}
                 onEdit={() => onEditProject(project.id)}
+                onTogglePin={() => onTogglePinProject(project.id)}
               />
             );
           })}

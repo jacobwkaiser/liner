@@ -1,6 +1,7 @@
 'use client';
 
 import { Menu, Mic, Plus, Search } from 'lucide-react';
+import { memo } from 'react';
 
 type TopbarProps = {
   sectionLabel: string;
@@ -12,7 +13,7 @@ type TopbarProps = {
   onOpenActivity?: () => void;
 };
 
-export function Topbar({ sectionLabel, onMenu, onOpenSearch, onUpload, onRecord }: TopbarProps) {
+export const Topbar = memo(function Topbar({ sectionLabel, onMenu, onOpenSearch, onUpload, onRecord }: TopbarProps) {
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -49,4 +50,4 @@ export function Topbar({ sectionLabel, onMenu, onOpenSearch, onUpload, onRecord 
       </div>
     </header>
   );
-}
+});

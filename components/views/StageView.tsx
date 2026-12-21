@@ -1,21 +1,11 @@
 'use client';
 
-import { LayoutGrid, Link2, Orbit, Pause, Play, Plus, Search, SlidersHorizontal, ZoomIn, ZoomOut, LocateFixed } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { BadgeCheck, LayoutGrid, Link2, Orbit, Pause, Pin, Play, Plus, Search, SlidersHorizontal, ZoomIn, ZoomOut, LocateFixed } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CLOUD_BANDS,
-  CLOUD_PUFFS,
-  CLOUD_WISPS,
-  CONTINENT_PATHS,
-  CRATERS,
   DEFAULT_CUSTOMIZATION,
-  LAKES,
-  LAND_MASK_IMAGE,
-  LAND_PEAKS,
-  RIVERS,
-  STORMS,
   isDefaultCustomization,
-  landWorld,
   pathDash,
   readCustomization,
   saveCustomization,
@@ -23,12 +13,25 @@ import {
   sunCssVars,
   type Customization,
 } from '@/lib/customize';
-import { cn } from '@/lib/format';
+import type { SunGlobe } from '@/lib/sunGlobe';
+import { cn, initials } from '@/lib/format';
 import { FRIENDS } from '@/lib/friends';
-import type { LibraryData } from '@/lib/types';
+import { combinedRating } from '@/lib/format';
+import { SHOWCASE_LOOK, showcaseTracks } from '@/lib/showcase';
+import type { LibraryData, Track } from '@/lib/types';
+import { libraryStats } from '@/lib/unlocks';
+import { AdminIcon } from '../AdminIcon';
+import { AdminPanel } from '../AdminPanel';
+import { FriendProfileModal } from '../FriendProfileModal';
+import { GiftModal } from '../GiftModal';
 import { Logo } from '../Logo';
-import { CustomizePanel } from './CustomizePanel';
+import { ProfileAvatar } from '../ProfileAvatar';
+import { RatingBadge } from '../RatingBadge';
 import { OrbitTour } from './OrbitTour';
+import { StageStats } from './StageStats';
+import { SunSphere } from './SunSphere';
+
+const CustomizePanel = dynamic(() => import('./CustomizePanel').then((m) => m.CustomizePanel), { ssr: false });
 import { SpaceBackdrop, SpaceGrainOverlay } from './SpaceBackdrop';
 import { createTourCamera, type TourStop } from './tourCamera';
 
@@ -43,13 +46,25 @@ type StageViewProps = {
   onAddTrack: () => void;
   onOpenTrack: (trackId: string) => void;
   onPlayTrack: (trackId: string, queueIds: string[]) => void;
+  /** Opens the profile editor. */
+  onEditProfile: () => void;
+  /** Sends a friend a flair and/or reward, paid with star points. */
+  onGift: (friendId: string, gift: { flair?: string; fx?: string }) => void;
+  /** Unlocks a milestone early with star points. */
+  onBuyUnlock: (milestoneId: string) => void;
+  /** Buys a star shop effect with star points. */
+  onBuyStar: (itemId: string) => void;
+  /** Runs an admin testing goodie. */
+  onAdmin: (mode: string) => void;
+  /** Opens the reset demo confirmation. */
+  onResetDemo: () => void;
 };
 
 const BASE = 144; // every cover is laid out at this size, then scaled
 const FLIGHT_MS = 1100;
 
 // Intro timeline, in ms: text shuffles, covers stack up in the middle, then fly out to float.
-const ZOOM_MIN = -4.2;
+const ZOOM_MIN = -7.2;
 const ZOOM_MAX = 2.4;
 const D0 = 14; // camera distance from the sun at rest
 const PITCH0 = 0.6; // resting view angle, a little above the orbits
@@ -58,15 +73,36 @@ const SUN = 120;
 const STAR_START = 38; // beyond this distance a track is only a star
 const STAR_END = 26; // inside this it is a full cover
 const smooth = (v: number) => v * v * (3 - 2 * v);
-type Orbit = { R: number; inc: number; node: number };
+type Orbit = { R: number; inc: number; node: number; lift?: number; baseInc?: number; baseNode?: number };
+/** `flat` (0..1) pulls every orbit in a system onto one shared flat plane. */
+function flatOrbit(o: Orbit, flat = 0): Orbit {
+  if (flat <= 0) return o;
+  const f = 1 - Math.min(1, flat);
+  const baseInc = o.baseInc ?? o.inc;
+  const baseNode = o.baseNode ?? o.node;
+  return {
+    R: o.R,
+    inc: baseInc + (o.inc - baseInc) * f,
+    node: baseNode + (o.node - baseNode) * f,
+    lift: (o.lift ?? 0) * f,
+  };
+}
 /** A point on a tilted circular orbit around the sun, in world units (y is up). */
-function orbitPoint(o: Orbit, th: number, spread = 1, tilt = 1): [number, number, number] {
+function orbitPoint(o: Orbit, th: number, spread = 1, tilt = 1, height = 0): [number, number, number] {
   const x0 = o.R * spread * Math.cos(th);
   const z0 = o.R * spread * Math.sin(th);
-  const y1 = z0 * Math.sin(o.inc * tilt);
+  const y1 = z0 * Math.sin(o.inc * tilt) + (o.lift ?? 0) + height;
   const z1 = z0 * Math.cos(o.inc * tilt);
   return [x0 * Math.cos(o.node) + z1 * Math.sin(o.node), y1, -x0 * Math.sin(o.node) + z1 * Math.cos(o.node)];
 }
+
+// Halo rings around a star: radius (in star radii), base tilt, and drift speed.
+const RING_SPECS: [number, number][] = [
+  [1.88, -0.36],
+  [1.68, -0.3],
+  [1.42, 0.4],
+  [1.2, 0.46],
+];
 const INTRO = { stackAt: 1100, pop: 280, hold: 320, fly: 1150, spread: 350 };
 let introPlayed = false; // play once per page load, not every time you come back home
 
@@ -146,8 +182,12 @@ function gridLayout(width: number, count: number) {
   };
 }
 
-export function StageView({ data, arriving, touring, onTourChange, onLogOut, currentId, isPlaying, onAddTrack, onOpenTrack, onPlayTrack }: StageViewProps) {
+export const StageView = memo(function StageView({ data, arriving, touring, onTourChange, onLogOut, currentId, isPlaying, onAddTrack, onOpenTrack, onPlayTrack, onEditProfile, onGift, onBuyUnlock, onBuyStar, onAdmin, onResetDemo }: StageViewProps) {
   const [mode, setMode] = useState<'orbit' | 'grid'>('orbit');
+  // Friend id for the open gift dialog, or null when it is closed.
+  const [giftFriend, setGiftFriend] = useState<string | null>(null);
+  // Friend id for the open profile card, or null when it is closed.
+  const [friendProfile, setFriendProfile] = useState<string | null>(null);
   const locked = arriving || touring;
   const [tourIndex, setTourIndex] = useState(0);
   const [readyStop, setReadyStop] = useState<TourStop | null>(null);
@@ -179,11 +219,27 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
   // Custom look: null until the saved value loads, so the default never overwrites it.
   const [custom, setCustom] = useState<Customization | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   const look = custom ?? DEFAULT_CUSTOMIZATION;
   const customRef = useRef(look);
   customRef.current = look;
   const customOpenRef = useRef(customOpen);
   customOpenRef.current = customOpen;
+  const adminOpenRef = useRef(adminOpen);
+  adminOpenRef.current = adminOpen;
+  // Music stats: opens when you zoom all the way into your own star. `statsArmedRef` turns
+  // true again once you pull back out, so closing the sheet does not open it straight away.
+  const [statsOpen, setStatsOpen] = useState(false);
+  // Which system's stats the sheet shows: 0 is yours, then Orbit, then the friends.
+  const [statsSys, setStatsSys] = useState(0);
+  const statsOpenRef = useRef(statsOpen);
+  statsOpenRef.current = statsOpen;
+  const statsArmedRef = useRef(true);
+  const [statsLeaving, setStatsLeaving] = useState(false);
+  const statsTimerRef = useRef<number | null>(null);
+  // A small nudge appears while you zoom in close, before the stats open.
+  const [zoomHint, setZoomHint] = useState(false);
+  const zoomHintRef = useRef(false);
   useEffect(() => {
     setCustom(readCustomization());
   }, []);
@@ -191,8 +247,22 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
     if (custom) saveCustomization(custom);
   }, [custom]);
   useEffect(() => {
-    if (touring || arriving) setCustomOpen(false);
+    if (touring || arriving) {
+      setCustomOpen(false);
+      if (statsTimerRef.current !== null) {
+        window.clearTimeout(statsTimerRef.current);
+        statsTimerRef.current = null;
+      }
+      setStatsOpen(false);
+      setStatsLeaving(false);
+    }
   }, [touring, arriving]);
+  useEffect(
+    () => () => {
+      if (statsTimerRef.current !== null) window.clearTimeout(statsTimerRef.current);
+    },
+    [],
+  );
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -200,6 +270,9 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
   const metaRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const starRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const sunRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const sunGlobes = useRef<Array<SunGlobe | null>>([]);
+  // Each sun's halo ring drawing, redrawn from 3D every frame so the rings follow the camera.
+  const sunRingRefs = useRef<Array<SVGSVGElement | null>>([]);
   const ringsRef = useRef<SVGSVGElement>(null);
   const ringRefs = useRef<(SVGPathElement | null)[]>([]);
   // Camera orbiting the sun: yaw goes all the way round, pitch tilts up and down. t* are targets.
@@ -211,6 +284,44 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
   const tracks = useMemo(() => data.tracks.filter((t) => !t.deletedAt), [data.tracks]);
   const projectNames = useMemo(() => new Map(data.projects.map((p) => [p.id, p.title])), [data.projects]);
   const queueIds = useMemo(() => tracks.map((t) => t.id), [tracks]);
+  // Pinned songs come first in the square (grid) view, then tracks from pinned projects in
+  // project order, then the rest follow in library order.
+  const pinnedProjectIds = useMemo(
+    () => new Set(data.projects.filter((p) => p.pinned && !p.deletedAt).map((p) => p.id)),
+    [data.projects],
+  );
+  const gridIndex = useMemo(() => {
+    const head: Track[] = [];
+    const seen = new Set<string>();
+    for (const t of tracks) {
+      if (!t.pinned) continue;
+      head.push(t);
+      seen.add(t.id);
+    }
+    for (const p of data.projects) {
+      if (!p.pinned || p.deletedAt) continue;
+      for (const t of tracks) {
+        if (t.projectId !== p.id || seen.has(t.id)) continue;
+        head.push(t);
+        seen.add(t.id);
+      }
+    }
+    const order = [...head, ...tracks.filter((t) => !seen.has(t.id))];
+    return new Map(order.map((t, i) => [t.id, i]));
+  }, [tracks, data.projects]);
+  // The Orbit system (formerly Showcase): pinned picks first, then the best-rated songs.
+  const showcase = useMemo(() => showcaseTracks(tracks), [tracks]);
+  // Flair and reward you sent to each friend with star points (latest gift wins).
+  const giftLook = useMemo(() => {
+    const map = new Map<string, { flair: string | null; fx: string | null }>();
+    for (const g of data.stars?.gifts ?? []) {
+      const cur = map.get(g.friendId) ?? { flair: null, fx: null };
+      if (g.flair) cur.flair = g.flair;
+      if (g.fx) cur.fx = g.fx;
+      map.set(g.friendId, cur);
+    }
+    return map;
+  }, [data.stars?.gifts]);
 
   // Your system sits at the middle of the galaxy; each friend's is out in the dark around it.
   // Friends carry their own chosen look; only your system follows your customization.
@@ -220,20 +331,43 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
         id: 'me',
         name: data.user.name,
         own: true,
+        showcase: false,
+        verified: false,
         pos: [0, 0, 0] as [number, number, number],
         look: null as Customization | null,
         tracks,
+        nowPlayingId: null as string | null,
+        flair: null as string | null,
+        fx: null as string | null,
+      },
+      {
+        id: 'showcase',
+        name: 'Orbit',
+        own: false,
+        showcase: true,
+        verified: true,
+        pos: [-30, 9, 34] as [number, number, number],
+        look: SHOWCASE_LOOK as Customization | null,
+        tracks: showcase,
+        nowPlayingId: null as string | null,
+        flair: null as string | null,
+        fx: null as string | null,
       },
       ...FRIENDS.map((f) => ({
         id: f.id,
         name: f.name,
         own: false,
+        showcase: false,
+        verified: false,
         pos: f.pos,
         look: f.look as Customization | null,
         tracks: f.tracks,
+        nowPlayingId: f.nowPlayingId as string | null,
+        flair: giftLook.get(f.id)?.flair ?? (null as string | null),
+        fx: giftLook.get(f.id)?.fx ?? (null as string | null),
       })),
     ],
-    [tracks, data.user.name],
+    [tracks, showcase, data.user.name, giftLook],
   );
   const systemsRef = useRef(systems);
   systemsRef.current = systems;
@@ -247,21 +381,37 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
         const order = [...list].sort((a, b) => seeded(a.id, 3) - seeded(b.id, 3));
         const rank = new Map(order.map((t, i) => [t.id, i]));
         const queue = list.map((t) => t.id);
+        // Every ring in one system lies in the same flat plane, tilted only as a whole system.
+        // Nested rings on one plane can never cross each other, in space or on screen.
+        const planeInc = (seeded(sys.id, 5) - 0.5) * 0.9;
+        const planeNode = seeded(sys.id, 9) * Math.PI * 2;
         return list.map((track, index) => {
           const depth = 0.15 + 0.85 * seeded(track.id, 1);
-          const R = (3.1 + 4.4 * ((rank.get(track.id) ?? 0) / Math.max(n - 1, 1)) + (seeded(track.id, 4) - 0.5) * 0.3) * (sys.own ? 1 : 0.8);
+          // Rings sit in evenly spaced lanes (with a small nudge inside each lane), so a track
+          // always has its own ring and two orbits never share or collide on the same path.
+          const spacing = n > 1 ? 4.4 / (n - 1) : 0;
+          const lane = Math.max(0, Math.min(n - 1, (rank.get(track.id) ?? 0) + (seeded(track.id, 4) - 0.5) * 0.56));
+          const R = (3.1 + spacing * lane) * (sys.own ? 1 : 0.8);
           return {
-            id: track.id,
+            // Unique per system: a Showcase song is also one of your own orbits.
+            id: `${sys.id}:${track.id}`,
             track,
             queue,
             sys: si,
             own: sys.own,
+            // Showcase songs behave like your own: tap to open them, and they get a play button.
+            mine: sys.own || sys.showcase,
             sysName: sys.name,
-            gi: sys.own ? index : -1, // slot in the grid (your tracks only)
+            gi: sys.own ? gridIndex.get(track.id) ?? index : -1, // slot in the grid: pinned songs and pinned projects first
             depth,
             R,
-            inc: (seeded(track.id, 5) - 0.5) * 0.9,
-            node: seeded(track.id, 9) * Math.PI * 2,
+            // Each orbit gets its own tilt, turn and lift, so the rings sit at different
+            // heights instead of one flat disc.
+            baseInc: planeInc,
+            baseNode: planeNode,
+            inc: planeInc + (seeded(track.id, 6) - 0.5) * 1.1,
+            node: planeNode + (seeded(track.id, 8) - 0.5) * 2.2,
+            lift: (seeded(track.id, 7) - 0.5) * 2.6,
             theta0: (index / n) * Math.PI * 2 + seeded(track.id, 2) * 0.5,
             omega: 0.22 / Math.pow(R, 1.5),
             size: 38 + 116 * depth * depth,
@@ -269,7 +419,7 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
           };
         });
       }),
-    [systems],
+    [systems, gridIndex],
   );
 
   // Follow two real covers, prioritising larger artwork. An empty library can
@@ -306,6 +456,37 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
     let lastOff = '';
     let lastRingOpacity = '';
     let slowStreak = 0;
+
+    // Cache element styles so the loop only touches the DOM when a value really changes.
+    const styleCache = new WeakMap<HTMLElement | SVGElement, Record<string, string>>();
+    const setCss = (el: HTMLElement | SVGElement, key: string, value: string) => {
+      let cache = styleCache.get(el);
+      if (!cache) {
+        cache = {};
+        styleCache.set(el, cache);
+      }
+      if (cache[key] === value) return;
+      cache[key] = value;
+      if (key.charCodeAt(0) === 45) el.style.setProperty(key, value);
+      else if (key === 'transform') el.style.transform = value;
+      else if (key === 'opacity') el.style.opacity = value;
+      else if (key === 'visibility') el.style.visibility = value;
+      else if (key === 'width') el.style.width = value;
+      else if (key === 'height') el.style.height = value;
+      else if (key === 'filter') el.style.filter = value;
+      else if (key === 'pointerEvents') el.style.pointerEvents = value;
+      else if (key === 'zIndex') el.style.zIndex = value;
+    };
+    // Read the stage size on resize only, not every frame.
+    let w = scroller.clientWidth;
+    let h = scroller.clientHeight;
+    const resizeObserver = new ResizeObserver(() => {
+      w = scroller.clientWidth;
+      h = scroller.clientHeight;
+    });
+    resizeObserver.observe(scroller);
+    // Ring shapes only change when the camera or the look changes, so remember what was drawn.
+    const ringKeys: string[] = [];
 
     const n = orbits.filter((o) => o.own).length;
     const per = Math.min(100, 900 / Math.max(n, 1));
@@ -361,6 +542,39 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
       }
       zoom.tau = now < manualFocus.flyUntil ? 420 : 130;
       zoom.cur = reduce ? zoom.target : zoom.cur + (zoom.target - zoom.cur) * (1 - Math.exp(-dt / zoom.tau));
+      // Zooming all the way into any star opens its stats sheet: your own library, the
+      // verified Orbit system, or a friend. It re-arms only after you zoom out a fair way,
+      // so closing the sheet does not open it straight away.
+      const statsReady =
+        !stopRef.current &&
+        !introOn &&
+        modeRef.current !== 'grid' &&
+        !searchOpenRef.current &&
+        !customOpenRef.current &&
+        !adminOpenRef.current &&
+        !statsOpenRef.current;
+      if (statsReady) {
+        if (zoom.cur < ZOOM_MAX - 0.75) statsArmedRef.current = true;
+        const near = zoom.cur > 1.15 && zoom.cur < ZOOM_MAX - 0.02;
+        if (near !== zoomHintRef.current) {
+          zoomHintRef.current = near;
+          setZoomHint(near);
+        }
+        if (statsArmedRef.current && zoom.target >= ZOOM_MAX - 0.02 && zoom.cur >= ZOOM_MAX - 0.07) {
+          statsArmedRef.current = false;
+          zoomHintRef.current = false;
+          statsOpenRef.current = true;
+          setZoomHint(false);
+          setSearchOpen(false);
+          setCustomOpen(false);
+          setStatsLeaving(false);
+          setStatsSys(manualFocus.sys);
+          setStatsOpen(true);
+        }
+      } else if (zoomHintRef.current) {
+        zoomHintRef.current = false;
+        setZoomHint(false);
+      }
       // the camera's centre glides to the sun of the system you are visiting
       const fp = systems[manualFocus.sys].pos;
       const fk = reduce ? 1 : 1 - Math.exp(-dt / 420);
@@ -384,8 +598,6 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
       const ca = reduce ? 1 : 1 - Math.exp(-dt / 90);
       cam.yaw += (cam.ty - cam.yaw) * ca;
       cam.pitch += (cam.tp - cam.pitch) * ca;
-      const w = scroller.clientWidth;
-      const h = scroller.clientHeight;
       const vs = Math.min(1.3, Math.max(0.42, Math.min(w / 1280, h / 760)));
       const distance = D0 * Math.exp(-0.55 * zoom.cur);
       const destination = stopRef.current;
@@ -398,10 +610,11 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
           subject
             ? {
                 position: orbitPoint(
-                  subject,
+                  flatOrbit(subject, set.orbits.flat),
                   subject.theta0 + time * subject.omega * set.orbits.speed - lead * 1.3,
                   set.orbits.spread,
                   set.orbits.tilt,
+                  set.orbits.height,
                 ),
                 size: subject.size * set.orbits.planetSize,
               }
@@ -417,6 +630,9 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
       const foc = shot ?? manualFocus;
       const { yaw, pitch } = shot ?? cam;
       const D = shot?.distance ?? distance;
+      // The star is a real sphere: the stage turns it with the camera so every angle
+      // shows a new face, with features that wrap round the limb.
+      const spinTime = reduce || liteRef.current ? 0 : time;
       // Far enough out, every system is in view. Switch to the default look around your star
       // there, with a little gap between the two points so the view never flickers while zooming.
       if (!shot && !introOn && modeRef.current !== 'grid') {
@@ -474,13 +690,13 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
         }
       }
 
-      const grid = gridLayout(w, orbits.length);
+      const grid = gridLayout(w, n);
       const wantH = progress > 0 || modeRef.current === 'grid' ? Math.max(h, grid.height) : h;
       if (wantH !== canvasH) {
         canvasH = wantH;
         canvas.style.height = `${wantH}px`;
+        if (wantH === h && scroller.scrollTop !== 0) scroller.scrollTop = 0;
       }
-      if (progress === 0 && scroller.scrollTop !== 0) scroller.scrollTop = 0;
 
       const cx = w / 2 + (shot?.offsetX ?? 0);
       const cy = h / 2 + (shot?.offsetY ?? 0);
@@ -516,16 +732,16 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
         const sysPos = systems[o.sys].pos;
         const vis = lerp(sysVis[o.sys], 1, o === highlighted ? shot?.emphasis ?? 0 : 0);
         if (vis < 0.01 || (introOn && !o.own)) {
-          cover.style.opacity = '0';
-          cover.style.pointerEvents = 'none';
-          meta.style.visibility = 'hidden';
+          setCss(cover, 'opacity', '0');
+          setCss(cover, 'pointerEvents', 'none');
+          setCss(meta, 'visibility', 'hidden');
           const hidden = starRefs.current.get(o.id);
-          if (hidden) hidden.style.opacity = '0';
+          if (hidden) setCss(hidden, 'opacity', '0');
           return;
         }
 
         const ol = lookFor(o.sys).orbits;
-        const [px0, py0, pz0] = orbitPoint(o, o.theta0 + time * o.omega * ol.speed, ol.spread, ol.tilt);
+        const [px0, py0, pz0] = orbitPoint(flatOrbit(o, ol.flat), o.theta0 + time * o.omega * ol.speed, ol.spread, ol.tilt, ol.height);
         const [vx, vy, vz] = view(px0 + sysPos[0] - foc.x, py0 + sysPos[1] - foc.y, pz0 + sysPos[2] - foc.z);
         const zc = D + vz;
         const fz = F / Math.max(zc, 0.9);
@@ -563,7 +779,11 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
           }
         }
         let hideMeta = ((nearFade < 0.3 || m < 0.85) && e < 0.5) || vis < 0.7 || (!o.own && e > 0.02);
-        cover.style.pointerEvents = ((nearFade < 0.3 || m < 0.6) && e < 0.5) || vis < 0.6 || (!o.own && e > 0.02) ? 'none' : '';
+        setCss(
+          cover,
+          'pointerEvents',
+          ((nearFade < 0.3 || m < 0.6) && e < 0.5) || vis < 0.6 || (!o.own && e > 0.02) ? 'none' : '',
+        );
 
         if (introOn && o.own) {
           const i = o.gi;
@@ -587,29 +807,28 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
         }
         const px = s * BASE;
 
-        cover.style.transform = `translate3d(${x - BASE / 2}px, ${y - BASE / 2}px, 0) rotate(${rot.toFixed(2)}deg) scale(${s})`;
-        cover.style.opacity = String(opacity);
+        setCss(cover, 'transform', `translate3d(${x - BASE / 2}px, ${y - BASE / 2}px, 0) rotate(${rot.toFixed(2)}deg) scale(${s})`);
+        setCss(cover, 'opacity', String(opacity));
         // Round the blur so the cover is not re-blurred every single frame.
         const qBlur = liteRef.current || blur < 0.3 ? 0 : Math.round(blur * 4) / 4;
-        cover.style.filter = qBlur === 0 ? 'none' : `blur(${qBlur.toFixed(2)}px)`;
-        cover.style.setProperty('--b', e.toFixed(3));
+        setCss(cover, 'filter', qBlur === 0 ? 'none' : `blur(${qBlur.toFixed(2)}px)`);
+        setCss(cover, '--b', e.toFixed(3));
 
         const metaWidth = o === subject ? px : Math.max(px, 132);
-        meta.style.transform = `translate3d(${x - px / 2}px, ${y + px / 2 + 12}px, 0)`;
-        const widthStr = `${Math.round(metaWidth)}px`;
-        if (meta.style.width !== widthStr) meta.style.width = widthStr;
-        const visStr = hideMeta ? 'hidden' : '';
-        if (meta.style.visibility !== visStr) meta.style.visibility = visStr;
-        meta.style.setProperty('--b', e.toFixed(3));
+        setCss(meta, 'transform', `translate3d(${x - px / 2}px, ${y + px / 2 + 12}px, 0)`);
+        setCss(meta, 'width', `${Math.round(metaWidth)}px`);
+        setCss(meta, 'visibility', hideMeta ? 'hidden' : '');
+        setCss(meta, '--b', e.toFixed(3));
         stack.push({ zc, z: introZ, els: [cover, meta] });
 
         const star = starRefs.current.get(o.id);
         if (star) {
           const showStar = !introOn && e < 0.02 ? starA * vis * collapse : 0;
           const sp = 5 + 12 * m;
-          star.style.opacity = showStar.toFixed(3);
-          star.style.width = star.style.height = `${sp.toFixed(1)}px`;
-          star.style.transform = `translate3d(${(x - sp / 2).toFixed(1)}px, ${(y - sp / 2).toFixed(1)}px, 0)`;
+          setCss(star, 'opacity', showStar.toFixed(3));
+          setCss(star, 'width', `${sp.toFixed(1)}px`);
+          setCss(star, 'height', `${sp.toFixed(1)}px`);
+          setCss(star, 'transform', `translate3d(${(x - sp / 2).toFixed(1)}px, ${(y - sp / 2).toFixed(1)}px, 0)`);
         }
       });
 
@@ -622,20 +841,69 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
         const zcs = D + sz;
         const fs = F / Math.max(zcs, 0.9);
         const focused = si === (destination ? system : manualFocus.sys);
-        const ssBase = Math.min(8, Math.max(focused ? 0.34 : 0.3, fs / 80));
+        // Far out, the suns shrink to small points so the whole galaxy stays readable.
+        const far = clamp01((D - 150) / 350);
+        const minScale = lerp(focused ? 0.34 : 0.3, 0.18, far);
+        const ssBase = Math.min(8, Math.max(minScale, fs / 80));
         const ss = ssBase * starLookFor(si).sun.size;
         const passing = clamp01((zcs - 0.3) / 0.9);
         const hero = !highlighted && si === (attention === 'friends' ? 1 : 0);
         const fade = shot ? lerp(1, smooth(clamp01((zcs - 2) / 4)), shot.framing) : 1;
         const visible = sysVis[si] * passing * fade * (hero ? 1 : 1 - (shot?.emphasis ?? 0) * 0.68);
-        el.style.transform = `translate3d(${cx + sx * fs - SUN / 2}px, ${cy - sy2 * fs - SUN / 2}px, 0) scale(${ss.toFixed(3)})`;
-        el.style.setProperty('--vis', visible.toFixed(3));
+        const globe = sunGlobes.current[si];
+        if (globe && visible > 0.02) globe.update(yaw, pitch, spinTime);
+        // Halo rings are real 3D rings around the star, drawn into the sun's own small SVG.
+        // They turn with the star's surface spin, drift slowly, and follow the camera like
+        // the orbits do, so dragging the view changes where they sit.
+        const sunLook = starLookFor(si).sun;
+        const ringSvg = sunRingRefs.current[si];
+        if (ringSvg) {
+          if (sunLook.rings && visible > 0.02) {
+            if (ringSvg.style.display !== 'block') ringSvg.style.display = 'block';
+            const spinChurn = Math.min(2.5, Math.max(0.15, sunLook.churn));
+            const spinRad = spinTime * 0.08 * spinChurn;
+            const paths = ringSvg.children;
+            for (let ri = 0; ri < paths.length && ri < RING_SPECS.length; ri++) {
+              const spec = RING_SPECS[ri];
+              const rad = spec[0] * (1 + 0.035 * Math.sin(time * 0.9 + ri * 1.7));
+              const turn = spinRad + (ri % 2 ? -1 : 1) * (0.1 + ri * 0.035) * time;
+              const inc = spec[1] + Math.sin(time * (0.25 + ri * 0.06) + ri) * 0.1;
+              const sinI = Math.sin(inc);
+              const cosI = Math.cos(inc);
+              const sinT = Math.sin(turn);
+              const cosT = Math.cos(turn);
+              let d = '';
+              for (let k = 0; k <= 40; k++) {
+                const a = (k / 40) * Math.PI * 2;
+                const x0 = rad * Math.cos(a);
+                const z0 = rad * Math.sin(a);
+                const z1 = z0 * cosI;
+                const x2 = x0 * cosT + z1 * sinT;
+                const z2 = -x0 * sinT + z1 * cosT;
+                const [vx, vy] = view(x2, z0 * sinI, z2);
+                d += `${k ? 'L' : 'M'}${(vx * 50).toFixed(1)} ${(-vy * 50).toFixed(1)}`;
+              }
+              paths[ri].setAttribute('d', `${d}Z`);
+            }
+          } else if (ringSvg.style.display !== 'none') {
+            ringSvg.style.display = 'none';
+          }
+        }
+        setCss(el, 'transform', `translate3d(${cx + sx * fs - SUN / 2}px, ${cy - sy2 * fs - SUN / 2}px, 0) scale(${ss.toFixed(3)})`);
+        setCss(el, '--vis', visible.toFixed(3));
         // keep the name readable however small the sun gets
-        el.style.setProperty('--inv', Math.min(3, 1 / ss).toFixed(3));
-        el.style.setProperty('--gap', (4 + 14 / ss).toFixed(1));
-        el.style.pointerEvents = visible < 0.4 ? 'none' : '';
-        const labelOn = shot?.ready && destination ? hero : focused ? (ssBase > 0.55 && ssBase < 1.7) || ssBase <= 0.4 : visible > 0.5;
-        el.style.setProperty('--lab', labelOn ? '1' : '0');
+        setCss(el, '--inv', Math.min(4, 1 / ss).toFixed(3));
+        setCss(el, '--gap', (4 + 14 / ss).toFixed(1));
+        setCss(el, 'pointerEvents', visible < 0.4 ? 'none' : '');
+        const labelOn =
+          shot?.ready && destination
+            ? hero
+            : focused
+              ? (ssBase > 0.55 && ssBase < 1.7) || ssBase <= 0.4
+              : visible > 0.5 && far < 0.35;
+        setCss(el, '--lab', labelOn ? '1' : '0');
+        const labStr = labelOn ? '1' : '0';
+        if (el.dataset.lab !== labStr) el.dataset.lab = labStr;
         stack.push({ zc: zcs, z: hero && shot?.ready ? 500 : 0, els: [el] });
       });
 
@@ -650,21 +918,26 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
           rings.style.opacity = ringOp;
         }
         if (reduce || (frameNo & 1) === 1) {
+          const camKey = `${w.toFixed(0)}x${h.toFixed(0)}|${yaw.toFixed(3)}|${pitch.toFixed(3)}|${D.toFixed(1)}|${foc.x.toFixed(1)},${foc.y.toFixed(1)},${foc.z.toFixed(1)}`;
           orbits.forEach((o, i) => {
             const path = ringRefs.current[i];
             if (!path) return;
             const a = sysVis[o.sys] * collapse;
+            const ol = lookFor(o.sys).orbits;
+            const key = `${camKey}|${a.toFixed(3)}|${ol.spread.toFixed(3)}|${ol.tilt.toFixed(3)}|${ol.height.toFixed(3)}|${ol.flat.toFixed(3)}`;
+            if (ringKeys[i] === key) return;
+            ringKeys[i] = key;
             if (a < 0.01) {
-              if (path.style.opacity !== '0') path.style.opacity = '0';
+              setCss(path, 'opacity', '0');
               return;
             }
-            path.style.opacity = a.toFixed(3);
+            setCss(path, 'opacity', a.toFixed(3));
             const sp = systems[o.sys].pos;
-            const ol = lookFor(o.sys).orbits;
+            const oo = flatOrbit(o, ol.flat);
             let d = '';
             let pen = false;
             for (let k = 0; k <= 48; k++) {
-              const [qx, qy, qz] = orbitPoint(o, (k / 48) * Math.PI * 2, ol.spread, ol.tilt);
+              const [qx, qy, qz] = orbitPoint(oo, (k / 48) * Math.PI * 2, ol.spread, ol.tilt, ol.height);
               const [rx, ry, rz] = view(qx + sp[0] - foc.x, qy + sp[1] - foc.y, qz + sp[2] - foc.z);
               const zr = D + rz;
               if (zr < 1) {
@@ -685,7 +958,7 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
       stack.forEach((it, rank) => {
         const z = it.z || rank * 2 + 2;
         it.els.forEach((el) => {
-          if (el) el.style.zIndex = String(z);
+          if (el) setCss(el, 'zIndex', String(z));
         });
       });
 
@@ -700,6 +973,7 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
     window.addEventListener('pointermove', onMove);
     return () => {
       cancelAnimationFrame(raf);
+      resizeObserver.disconnect();
       window.removeEventListener('pointermove', onMove);
     };
   }, [orbits, examples]);
@@ -710,22 +984,76 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        if (statsOpen) setStatsOpen(false);
         setCustomOpen(false);
         setSearchOpen(true);
       } else if (e.key === 'Escape') {
-        if (searchOpen) setSearchOpen(false);
+        if (statsOpen) closeStats();
+        else if (searchOpen) setSearchOpen(false);
         else if (customOpen) setCustomOpen(false);
         else if (modeRef.current === 'grid') setMode('orbit');
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [searchOpen, locked, customOpen]);
+  }, [searchOpen, locked, customOpen, statsOpen]);
 
   const closeSearch = () => {
     setSearchOpen(false);
     setQuery('');
   };
+
+  // Close the stats sheet with a short fade and pull the camera back to your orbit.
+  const closeStats = () => {
+    zoomRef.current.target = 0;
+    setStatsLeaving(true);
+    if (statsTimerRef.current !== null) window.clearTimeout(statsTimerRef.current);
+    statsTimerRef.current = window.setTimeout(() => {
+      statsTimerRef.current = null;
+      setStatsOpen(false);
+      setStatsLeaving(false);
+    }, 240);
+  };
+
+  // A track picked in the stats sheet opens its own page, with no closing fade needed.
+  const openFromStats = (trackId: string) => {
+    if (statsTimerRef.current !== null) {
+      window.clearTimeout(statsTimerRef.current);
+      statsTimerRef.current = null;
+    }
+    zoomRef.current.target = 0;
+    statsArmedRef.current = false;
+    zoomHintRef.current = false;
+    setZoomHint(false);
+    setStatsLeaving(false);
+    setStatsOpen(false);
+    onOpenTrack(trackId);
+  };
+
+  // Opens the stats sheet for any system directly, without zooming in.
+  const openStatsFor = (si: number) => {
+    statsArmedRef.current = false;
+    zoomHintRef.current = false;
+    setZoomHint(false);
+    setSearchOpen(false);
+    setCustomOpen(false);
+    setStatsLeaving(false);
+    setStatsSys(si);
+    setStatsOpen(true);
+  };
+
+  // Whose stats the sheet shows: null for your own library, else Orbit's picks or a friend's tracks.
+  const statsSubject = useMemo(() => {
+    const sys = systems[statsSys];
+    if (!sys || sys.own) return null;
+    return {
+      kind: sys.showcase ? ('orbit' as const) : ('friend' as const),
+      name: sys.name,
+      verified: sys.verified,
+      tracks: sys.tracks,
+      openable: sys.showcase,
+    };
+  }, [systems, statsSys]);
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -784,7 +1112,11 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
     const el = stageRef.current;
     if (!el) return;
     const canZoom = () =>
-      modeRef.current !== 'grid' && introPhaseRef.current === 'done' && !searchOpenRef.current && !customOpenRef.current;
+      modeRef.current !== 'grid' &&
+      introPhaseRef.current === 'done' &&
+      !searchOpenRef.current &&
+      !customOpenRef.current &&
+      !statsOpenRef.current;
     const move = (d: number) => {
       const z = zoomRef.current;
       z.target = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z.target + d));
@@ -823,7 +1155,7 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
         }
       }
       if ((e.button !== 0 && e.button !== 2) || !canZoom() || touches.size > 1) return;
-      if ((e.target as HTMLElement).closest('.stage-top, .stage-zoom, .stage-center, .stage-search-layer, .customize-layer, .customize-panel, .orbit-tour')) return;
+      if ((e.target as HTMLElement).closest('.stage-top, .stage-zoom, .stage-center, .stage-search-layer, .stage-stats-layer, .customize-layer, .customize-panel, .orbit-tour')) return;
       const cam = camRef.current;
       cam.vy = cam.vp = 0;
       drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, at: performance.now(), moved: false };
@@ -889,7 +1221,7 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
     const onTouchMove = (e: TouchEvent) => {
       if (!canZoom() || e.touches.length === 0) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('.stage-top, .stage-zoom, .stage-center, .stage-search-layer, .customize-layer, .customize-panel, .orbit-tour')) return;
+      if (target?.closest('.stage-top, .stage-zoom, .stage-center, .stage-search-layer, .stage-stats-layer, .customize-layer, .customize-panel, .orbit-tour')) return;
       if (e.cancelable) e.preventDefault();
     };
     const onGesture = (e: Event) => {
@@ -920,6 +1252,7 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
   }, [locked]);
 
   const featured = stop === 'play' || stop === 'share' ? examples[stop] : null;
+  const hasDock = !!currentId && tracks.some((t) => t.id === currentId);
   const lookIsDefault = isDefaultCustomization(look);
   // Your star keeps your look at every zoom level. Everything else (sky, orbits, labels)
   // uses the default look when you pull back to see the whole galaxy. While you visit a
@@ -957,17 +1290,21 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
             {orbits.map((o, i) => {
               const ol = (o.own ? sceneLook : systems[o.sys]?.look ?? look).orbits;
               const dash = pathDash(ol.pathStyle);
+              // Star shop Holo orbits: your own orbit lines flow with moving light.
+              const holo = o.own && sceneLook.orbits.holo;
               return (
                 <path
                   key={o.id}
                   ref={(el) => {
                     ringRefs.current[i] = el;
                   }}
+                  className={holo ? 'stage-ring-holo' : undefined}
                   style={{
                     stroke: ol.pathTint,
                     strokeOpacity: Math.min(1, Math.max(0, ol.pathOpacity)),
                     strokeWidth: `${ol.pathWidth}px`,
-                    ...(dash ? { strokeDasharray: dash } : null),
+                    ...(!holo && dash ? { strokeDasharray: dash } : null),
+                    ...(!holo && ol.pathGlow ? { filter: `drop-shadow(0 0 3.5px ${ol.pathTint})` } : null),
                   }}
                 />
               );
@@ -975,9 +1312,8 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
           </svg>
           {systems.map((sys, si) => {
             const focused = focusId === sys.id;
-            const label = sys.own ? (focused ? 'Add track' : 'Your orbit') : sys.name;
+            const label = sys.own ? data.user.name : sys.name;
             const sl = sys.own ? look : sys.look ?? look;
-            const world = landWorld(sl.sun);
             const labelLook = sys.own ? sceneLook : sl;
             return (
               <div
@@ -995,191 +1331,49 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
                   style={sunCssVars(sl.sun) as React.CSSProperties}
                   data-rays={sl.sun.rays ? '1' : '0'}
                   data-rings={sl.sun.rings ? '1' : '0'}
+                  data-eclipse={sl.sun.eclipse ? '1' : '0'}
                   data-churn={sl.sun.churn > 0 ? '1' : '0'}
                   data-pulse={sl.sun.pulse > 0 ? '1' : '0'}
+                  data-flare={sl.sun.flare ? '1' : '0'}
+                  data-beams={sl.sun.beams ? '1' : '0'}
                   onClick={() => onSun(si)}
-                  aria-label={sys.own ? (focused ? 'Add track' : 'Back to your orbit') : `Visit ${sys.name}'s orbit`}
+                  aria-label={
+                    sys.own
+                      ? focused
+                        ? 'Add track'
+                        : 'Back to your orbit'
+                      : sys.showcase
+                        ? 'Visit Orbit (verified)'
+                        : `Visit ${sys.name}'s orbit`
+                  }
                 >
-                  <span className="stage-sun-surface" aria-hidden="true">
-                    <span className="stage-sun-crust">
-                      {sl.sun.craters > 0 && (
-                        <svg className="stage-sun-craters" viewBox="0 0 120 120" style={{ opacity: sl.sun.craters }}>
-                          {CRATERS.map((c, i) => (
-                            <g key={i}>
-                              <path className="crater-rim" d={c.rim} fillOpacity={c.rimO} />
-                              <path className="crater-bowl" d={c.bowl} fillOpacity={c.bowlO} />
-                              <path className="crater-core" d={c.core} fillOpacity={c.coreO} />
-                              {c.peak && <path className="crater-peak" d={c.peak} fillOpacity={c.peakO} />}
-                            </g>
-                          ))}
-                        </svg>
-                      )}
-                      {sl.sun.water > 0 && (
-                        <span
-                          className="stage-sun-water"
-                          style={
-                            {
-                              opacity: sl.sun.water,
-                              ...(sl.sun.land > 0
-                                ? { maskImage: LAND_MASK_IMAGE, WebkitMaskImage: LAND_MASK_IMAGE }
-                                : null),
-                            } as React.CSSProperties
-                          }
-                        />
-                      )}
-                      {sl.sun.land > 0 && (
-                        <svg className="stage-sun-land" viewBox="0 0 120 120" style={{ opacity: sl.sun.land }}>
-                          {CONTINENT_PATHS.map((d, i) => (
-                            <path key={`land-${i}`} className="land-continent" d={d} />
-                          ))}
-                          {CONTINENT_PATHS.map((d, i) => (
-                            <path key={`biome-${i}`} className={`land-biome biome-${world.biomes[i] ?? 'forest'}`} d={d} />
-                          ))}
-                          {world.terrain.map((t, i) => {
-                            if (t.kind === 'dune') {
-                              return <path key={`t-${i}`} className={`terrain-dune tone-${t.tone}`} d={t.d} />;
-                            }
-                            if (t.kind === 'crack') {
-                              return <path key={`t-${i}`} className="terrain-crack" d={t.d} />;
-                            }
-                            if (t.kind === 'shard') {
-                              const s = t.s ?? 1;
-                              return (
-                                <polygon
-                                  key={`t-${i}`}
-                                  className={`terrain-shard tone-${t.tone ?? 'a'}`}
-                                  points={`${t.x},${(t.y - 1.7 * s).toFixed(2)} ${(t.x - 0.55 * s).toFixed(2)},${(t.y + 0.25 * s).toFixed(2)} ${(t.x - 0.3 * s).toFixed(2)},${(t.y + 0.35 * s).toFixed(2)} ${(t.x + 0.45 * s).toFixed(2)},${(t.y + 0.3 * s).toFixed(2)} ${(t.x + 0.62 * s).toFixed(2)},${(t.y + 0.05 * s).toFixed(2)}`}
-                                />
-                              );
-                            }
-                            if (t.kind === 'pine') {
-                              const s = t.s ?? 1;
-                              return (
-                                <polygon
-                                  key={`t-${i}`}
-                                  className={`terrain-pine tone-${t.tone ?? 'a'}`}
-                                  points={`${t.x},${(t.y - s).toFixed(2)} ${(t.x - s * 0.55).toFixed(2)},${(t.y + s * 0.15).toFixed(2)} ${(t.x + s * 0.55).toFixed(2)},${(t.y + s * 0.15).toFixed(2)}`}
-                                />
-                              );
-                            }
-                            if (t.kind === 'tree' || t.kind === 'bloom' || t.kind === 'spark') {
-                              return (
-                                <circle
-                                  key={`t-${i}`}
-                                  className={`terrain-${t.kind} tone-${t.tone ?? 'a'}`}
-                                  cx={t.x}
-                                  cy={t.y}
-                                  r={t.r ?? 0.6}
-                                />
-                              );
-                            }
-                            if (t.kind === 'grass' || t.kind === 'cliff' || t.kind === 'drift') {
-                              return <path key={`t-${i}`} className={`terrain-${t.kind}${t.tone ? ` tone-${t.tone}` : ''}`} d={t.d} />;
-                            }
-                            return (
-                              <ellipse
-                                key={`t-${i}`}
-                                className={`terrain-${t.kind} tone-${t.tone ?? 'a'}`}
-                                cx={t.x}
-                                cy={t.y}
-                                rx={t.r ?? 0.5}
-                                ry={(t.r ?? 0.5) * (t.kind === 'rock' ? 0.62 : 0.5)}
-                              />
-                            );
-                          })}
-                          {LAND_PEAKS.map((p, i) => (
-                            <g key={`peak-${i}`}>
-                              <path className="land-peak-light" d={p.light} />
-                              <path className="land-peak-dark" d={p.dark} />
-                              {p.cap && <path className="land-peak-cap" d={p.cap} />}
-                            </g>
-                          ))}
-                        </svg>
-                      )}
-                      {sl.sun.land > 0 && sl.sun.water > 0 && (
-                        <svg
-                          className="stage-sun-inland"
-                          viewBox="0 0 120 120"
-                          style={{ opacity: Math.min(1, sl.sun.water * 1.35) }}
-                        >
-                          {LAKES.map((l, i) => (
-                            <g key={`lake-${i}`}>
-                              <path className="land-lake" d={l.d} />
-                              <path className="land-lake-shine" d={l.shine} />
-                            </g>
-                          ))}
-                          {RIVERS.map((r, i) => (
-                            <g key={`river-${i}`}>
-                              <path className="land-river-bank" d={r.d} strokeWidth={r.w + 0.9} />
-                              <path className="land-river" d={r.d} strokeWidth={r.w} />
-                            </g>
-                          ))}
-                        </svg>
-                      )}
-                    </span>
-                    {sl.sun.clouds > 0 && (
-                      <span className="stage-sun-clouds" style={{ opacity: sl.sun.clouds }}>
-                        <svg className="stage-cloud-svg" viewBox="0 0 120 120">
-                          <g className="stage-cloud-bands">
-                            {CLOUD_BANDS.map((b, i) => (
-                              <path key={i} d={b.d} strokeWidth={b.w} strokeOpacity={b.o} />
-                            ))}
-                          </g>
-                          <g className="stage-cloud-wisps">
-                            {CLOUD_WISPS.map((w, i) => (
-                              <path key={i} d={w.d} strokeWidth={w.w} strokeOpacity={w.o} />
-                            ))}
-                          </g>
-                          <g className="stage-cloud-puffs">
-                            {CLOUD_PUFFS.map((p, i) => (
-                              <ellipse
-                                key={i}
-                                cx={p.cx}
-                                cy={p.cy}
-                                rx={p.rx}
-                                ry={p.ry}
-                                transform={`rotate(${p.rot} ${p.cx} ${p.cy})`}
-                                fillOpacity={p.o}
-                              />
-                            ))}
-                          </g>
-                        </svg>
-                      </span>
-                    )}
-                    {sl.sun.storm > 0 && (
-                      <span className="stage-sun-storm" style={{ opacity: sl.sun.storm }}>
-                        <svg className="stage-storm-svg" viewBox="0 0 120 120">
-                          {STORMS.map((s, i) => (
-                            <g key={i} transform={`translate(${s.cx} ${s.cy}) rotate(${s.rot})`}>
-                              <ellipse className="storm-shadow" rx={s.rx} ry={s.ry} />
-                              {s.bands.map((b, j) => (
-                                <path
-                                  key={j}
-                                  className={b.dark ? 'storm-band is-dark' : 'storm-band'}
-                                  d={b.d}
-                                  strokeWidth={b.w}
-                                  strokeOpacity={b.o}
-                                />
-                              ))}
-                              <ellipse className="storm-eye" rx={s.er} ry={s.er * 0.82} />
-                              <ellipse className="storm-core" rx={s.er * 0.4} ry={s.er * 0.34} />
-                            </g>
-                          ))}
-                        </svg>
-                      </span>
-                    )}
-                    {(sl.sun.water > 0 || sl.sun.land > 0 || sl.sun.clouds > 0 || sl.sun.storm > 0 || sl.sun.craters > 0) && (
-                      <span className="stage-sun-shade" />
-                    )}
+                  <SunSphere sun={sl.sun} registry={sunGlobes} index={si} />
+                  <span className="stage-sun-beams" aria-hidden="true">
+                    <i />
                   </span>
-                  <span className="stage-sun-churn" aria-hidden="true" />
+                  <span className="stage-sun-flare" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
                   <span className="stage-sun-rays" aria-hidden="true" />
-                  <span className="stage-sun-rings" aria-hidden="true">
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                  </span>
+                  <svg className="stage-sun-rings" viewBox="-100 -100 200 200" aria-hidden="true"
+                    ref={(el) => {
+                      sunRingRefs.current[si] = el;
+                    }}
+                  >
+                    <path />
+                    <path />
+                    <path />
+                    <path />
+                  </svg>
+                  {sys.own && sceneLook.sky.solarWind > 0 ? (
+                    <span
+                      className="stage-sun-wind"
+                      style={{ opacity: Math.min(1, Math.max(0, sceneLook.sky.solarWind)) } as React.CSSProperties}
+                      aria-hidden="true"
+                    />
+                  ) : null}
                   {sys.own && <Plus size={44} strokeWidth={1.5} />}
                 </button>
                 {sl.sun.moon && (
@@ -1196,14 +1390,62 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
                     </i>
                   </span>
                 )}
-                <span className="stage-sun-label">{label}</span>
+                {sl.sun.companion && (
+                  <span className="stage-sun-companion" style={sunCssVars(sl.sun) as React.CSSProperties} aria-hidden="true" />
+                )}
+                <button
+                  type="button"
+                  className="stage-sun-label"
+                  aria-label={
+                    sys.own ? 'Open your profile' : sys.showcase ? 'Open Orbit stats' : `View ${sys.name}’s profile`
+                  }
+                  title={
+                    sys.own ? 'Open your profile' : sys.showcase ? 'Open Orbit stats' : `View ${sys.name}’s profile`
+                  }
+                  onClick={() => {
+                    if (sys.own) onEditProfile();
+                    else if (sys.showcase) openStatsFor(si);
+                    else setFriendProfile(sys.id);
+                  }}
+                >
+                  {sys.own ? (
+                    <ProfileAvatar
+                      name={data.user.name}
+                      avatar={data.user.avatar}
+                      flair={data.user.flair}
+                      fx={data.user.fx}
+                      size="xs"
+                      className="stage-sun-avatar"
+                    />
+                  ) : sys.showcase ? (
+                    <span className="stage-sun-avatar avatar xs stage-orbit-avatar" aria-hidden="true">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src="/orbit-mark.png" alt="" draggable={false} />
+                    </span>
+                  ) : sys.flair || sys.fx ? (
+                    <ProfileAvatar name={sys.name} flair={sys.flair} fx={sys.fx} size="xs" className="stage-sun-avatar" />
+                  ) : (
+                    <span className="stage-sun-avatar avatar xs" aria-hidden="true">
+                      {initials(sys.name)}
+                    </span>
+                  )}
+                  {label}
+                  {sys.verified ? <BadgeCheck size={14} className="stage-verified" aria-label="Verified" /> : null}
+                </button>
               </div>
             );
           })}
           {orbits.map((o) => {
             const track = o.track;
-            const live = currentId === track.id && isPlaying;
+            // A cover plays: your own track while it plays, or a friend's track that they
+            // are listening to right now. Both get the same playing animation.
             const sl = o.own ? sceneLook : systems[o.sys]?.look ?? look;
+            const mine = o.mine;
+            const friendNowId = o.own ? null : systems[o.sys]?.nowPlayingId ?? null;
+            const live = (currentId === track.id && isPlaying) || track.id === friendNowId;
+            const liveColor = mine ? '#4d82ff' : systems[o.sys]?.look?.sun.glow ?? sl.sun.glow;
+            // Combined star rating, shown under each cover in the square (grid) view.
+            const rate = mine ? combinedRating(track) : null;
             return (
               <div key={o.id}>
                 <div
@@ -1222,18 +1464,39 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
                     if (el) coverRefs.current.set(o.id, el);
                     else coverRefs.current.delete(o.id);
                   }}
-                  style={{ zIndex: Math.round(o.depth * 10), '--halo-color': sl.sun.glow } as React.CSSProperties}
+                  style={{ zIndex: Math.round(o.depth * 10), '--halo-color': sl.sun.glow, '--live-color': liveColor } as React.CSSProperties}
                 >
                   <button
                     type="button"
                     className="stage-cover"
-                    onClick={() => (o.own ? onOpenTrack(track.id) : onPlayTrack(track.id, o.queue))}
-                    aria-label={`${o.own ? 'Open' : live ? 'Pause' : 'Play'} ${track.title}`}
+                    onClick={() => (mine ? onOpenTrack(track.id) : onPlayTrack(track.id, o.queue))}
+                    aria-label={`${mine ? 'Open' : live ? 'Pause' : 'Play'} ${track.title}`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={track.artwork} alt="" draggable={false} />
+                    <img src={track.artwork} alt="" draggable={false} decoding="async" />
                   </button>
-                  {o.own && (
+                  {track.flair ? <span className="cover-flair" data-flair={track.flair} aria-hidden="true" /> : null}
+                  {mine && sl.orbits.cometDust ? (
+                    <span className="stage-dust" aria-hidden="true">
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                  ) : null}
+                  {live && (
+                    <span className="stage-live" aria-hidden="true">
+                      <span className="stage-live-ring" />
+                      <span className="stage-live-ring is-late" />
+                      <span className="stage-live-eq">
+                        <i />
+                        <i />
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                    </span>
+                  )}
+                  {mine && (
                     <button
                       type="button"
                       className="stage-play"
@@ -1246,7 +1509,8 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
                   )}
                 </div>
                 <div
-                  className={cn('stage-meta', o === featured && stop === readyStop && 'tour-featured')}
+                  className={cn('stage-meta', o === featured && stop === readyStop && 'tour-featured', live && 'is-live')}
+                  style={{ '--live-color': liveColor } as React.CSSProperties}
                   data-labels={sl.orbits.labels ? '1' : '0'}
                   ref={(el) => {
                     if (el) metaRefs.current.set(o.id, el);
@@ -1259,7 +1523,21 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
                     </div>
                   )}
                   <strong>{track.title}</strong>
-                  <span>{o.own ? (track.projectId ? projectNames.get(track.projectId) ?? 'Single' : 'Single') : o.sysName}</span>
+                  <span>
+                    {mine && (track.pinned || (track.projectId && pinnedProjectIds.has(track.projectId))) ? (
+                      <Pin size={11} fill="currentColor" className="stage-meta-pin" aria-hidden="true" />
+                    ) : null}
+                    {mine ? (track.projectId ? projectNames.get(track.projectId) ?? 'Single' : 'Single') : o.sysName}
+                  </span>
+                  {isGrid && rate && rate.count > 0 ? (
+                    <RatingBadge avg={rate.avg} count={rate.count} size={11} className="stage-meta-rating" />
+                  ) : null}
+                  {live && (
+                    <span className="stage-live-now">
+                      <i aria-hidden="true" />
+                      {mine ? 'Playing now' : `${o.sysName.split(' ')[0]} is listening`}
+                    </span>
+                  )}
                 </div>
               </div>
             );
@@ -1273,8 +1551,28 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
       <header className="stage-top" inert={touring}>
         <Logo light label="Orbit profile" popoverTarget="stage-profile" />
         <div id="stage-profile" popover="auto" className="stage-profile">
-          <strong>{data.user.name}</strong>
-          <span>@{data.user.handle}</span>
+          <button
+            type="button"
+            className="stage-profile-id"
+            onClick={(e) => {
+              e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
+              onEditProfile();
+            }}
+            aria-label={`Open your profile (${data.user.name})`}
+            title="Edit your profile"
+          >
+            <ProfileAvatar
+              name={data.user.name}
+              avatar={data.user.avatar}
+              flair={data.user.flair}
+              fx={data.user.fx}
+              size="sm"
+            />
+            <span className="stage-profile-id-copy">
+              <strong>{data.user.name}</strong>
+              <span>@{data.user.handle}</span>
+            </span>
+          </button>
           <button
             type="button"
             disabled={introPhase !== 'done'}
@@ -1291,6 +1589,23 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
           <button type="button" onClick={onLogOut}>Log out</button>
         </div>
         <div className="stage-tools">
+          {isGrid && (
+            <button
+              type="button"
+              className="glass glass-round stage-edit-profile"
+              onClick={onEditProfile}
+              aria-label={`Edit profile (${data.user.name})`}
+              title="Edit profile"
+            >
+              <ProfileAvatar
+                name={data.user.name}
+                avatar={data.user.avatar}
+                flair={data.user.flair}
+                fx={data.user.fx}
+                size="sm"
+              />
+            </button>
+          )}
           <button
             type="button"
             className={cn('glass glass-round stage-customize', customOpen && 'is-active', !lookIsDefault && 'has-dot')}
@@ -1306,6 +1621,15 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
             title="Customize"
           >
             <SlidersHorizontal size={17} />
+          </button>
+          <button
+            type="button"
+            className={cn('glass glass-round stage-admin', adminOpen && 'is-active')}
+            onClick={() => setAdminOpen(true)}
+            aria-label="Open admin menu"
+            title="Admin goodies"
+          >
+            <AdminIcon size={18} />
           </button>
           <button type="button" className="glass glass-round" onClick={() => setSearchOpen(true)} aria-label="Search tracks" title="Search">
             <Search size={17} />
@@ -1323,14 +1647,40 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
         </div>
       </header>
 
-      {focusId !== 'me' && (
-        <div className="stage-where glass" role="status">
-          <span>{systems.find((x) => x.id === focusId)?.name}&rsquo;s orbit</span>
-          <button type="button" onClick={recenter}>
-            Back to my orbit
-          </button>
-        </div>
-      )}
+      {focusId !== 'me' &&
+        (() => {
+          const visiting = systems.find((x) => x.id === focusId);
+          const nowTrack = visiting?.nowPlayingId
+            ? visiting.tracks.find((t) => t.id === visiting.nowPlayingId) ?? null
+            : null;
+          return (
+            <div className="stage-where glass" role="status">
+              <span>
+                {visiting?.showcase ? visiting.name : `${visiting?.name ?? ''}\u2019s orbit`}
+                {visiting?.verified ? <BadgeCheck size={14} className="stage-verified" aria-label="Verified" /> : null}
+              </span>
+              {nowTrack && (
+                <span className="stage-where-now">
+                  <span className="stage-where-eq" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  Listening to <strong>{nowTrack.title}</strong>
+                </span>
+              )}
+              {visiting && !visiting.own && !visiting.showcase ? (
+                <button type="button" onClick={() => setGiftFriend(visiting.id)}>
+                  Send gift
+                </button>
+              ) : null}
+              <button type="button" onClick={recenter}>
+                Back to my orbit
+              </button>
+            </div>
+          );
+        })()}
 
       <div className="stage-zoom" inert={touring}>
         <button type="button" className="glass glass-round stage-recenter" onClick={recenter} aria-label="Back to centre" title="Back to centre">
@@ -1365,9 +1715,67 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
         />
       )}
 
-      {customOpen && custom && (
-        <CustomizePanel value={custom} onChange={setCustom} onClose={() => setCustomOpen(false)} />
+      {adminOpen && (
+        <AdminPanel
+          onAction={onAdmin}
+          onReset={() => {
+            setAdminOpen(false);
+            onResetDemo();
+          }}
+          onClose={() => setAdminOpen(false)}
+        />
       )}
+
+      {customOpen && custom && (
+        <CustomizePanel
+          value={custom}
+          data={data}
+          onChange={setCustom}
+          onClose={() => setCustomOpen(false)}
+          onBuyUnlock={onBuyUnlock}
+          onBuyStar={onBuyStar}
+        />
+      )}
+
+      {friendProfile &&
+        (() => {
+          const fr = systems.find((s) => s.id === friendProfile);
+          const f = FRIENDS.find((x) => x.id === friendProfile);
+          if (!fr || !f || fr.own || fr.showcase) return null;
+          return (
+            <FriendProfileModal
+              name={fr.name}
+              handle={f.handle}
+              flair={fr.flair}
+              fx={fr.fx}
+              tracks={fr.tracks}
+              onClose={() => setFriendProfile(null)}
+              onGift={() => {
+                setFriendProfile(null);
+                setGiftFriend(fr.id);
+              }}
+            />
+          );
+        })()}
+
+      {giftFriend &&
+        (() => {
+          const fr = systems.find((s) => s.id === giftFriend);
+          if (!fr) return null;
+          return (
+            <GiftModal
+              friend={{ id: fr.id, name: fr.name }}
+              stats={libraryStats(data)}
+              currentFlair={fr.flair}
+              currentFx={fr.fx}
+              onClose={() => setGiftFriend(null)}
+              onSend={(gift) => {
+                onGift(fr.id, gift);
+                setGiftFriend(null);
+              }}
+            />
+          );
+        })()}
 
       {searchOpen && (
         <div className="stage-search-layer" onMouseDown={closeSearch}>
@@ -1408,6 +1816,29 @@ export function StageView({ data, arriving, touring, onTourChange, onLogOut, cur
           </div>
         </div>
       )}
+
+      {statsOpen && (
+        <StageStats
+          data={data}
+          subject={statsSubject}
+          currentId={currentId}
+          isPlaying={isPlaying}
+          leaving={statsLeaving}
+          onClose={closeStats}
+          onOpenTrack={openFromStats}
+          onPlayTrack={onPlayTrack}
+        />
+      )}
+
+      {zoomHint && !statsOpen && (
+        <div className={cn('stage-zoom-hint glass', hasDock && 'has-dock')} role="status">
+          <ZoomIn size={15} />{' '}
+          {(() => {
+            const hs = systems.find((s) => s.id === focusId);
+            return hs && !hs.own ? `Keep zooming to open ${hs.name}’s stats` : 'Keep zooming to open your music stats';
+          })()}
+        </div>
+      )}
     </div>
   );
-}
+});

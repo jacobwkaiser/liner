@@ -125,6 +125,7 @@ export async function POST(request: Request) {
       peaks,
       createdAt: now,
       note: 'Original upload',
+      originalFileName: file.name,
     };
     const track: Track = {
       id: trackId,
@@ -135,6 +136,7 @@ export async function POST(request: Request) {
       discNumber,
       artwork,
       audioUrl,
+      originalFileName: file.name,
       duration,
       size: file.size,
       mime: file.type || mimeForFile(storedName),

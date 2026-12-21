@@ -4,6 +4,7 @@ export type View =
   | 'library'
   | 'projects'
   | 'project'
+  | 'track'
   | 'activity'
   | 'starred'
   | 'shares'

@@ -193,3 +193,44 @@ export function isAudioFile(file: File) {
 
 export const MAX_UPLOAD_BYTES = 150 * 1024 * 1024;
 export const STORAGE_LIMIT_BYTES = 2 * 1024 * 1024 * 1024;
+
+/** The last part of a file URL, e.g. "velvet-static-v3.mp3". */
+export function fileNameFromUrl(url: string): string {
+  const last = (url.split('?')[0].split('/').pop() || '').trim();
+  try {
+    return decodeURIComponent(last) || 'Unknown file';
+  } catch {
+    return last || 'Unknown file';
+  }
+}
+
+/** The audio file the user imported for a track or version, or its stored file name. */
+export function originalFileName(item: { originalFileName?: string; audioUrl: string }): string {
+  const name = item.originalFileName?.trim();
+  return name || fileNameFromUrl(item.audioUrl);
+}
+
+/** Average of listener star ratings, or 0 when nobody has rated the track yet. */
+export function ratingAvg(sum = 0, count = 0): number {
+  return count > 0 ? sum / count : 0;
+}
+
+export type RatingLike = { rating?: number; ratingsSum?: number; ratingsCount?: number };
+
+/** All stars for one track: your own rating plus the ratings from listeners. */
+export function combinedRating(track: RatingLike): { avg: number; count: number } {
+  const count = (track.ratingsCount ?? 0) + (track.rating ? 1 : 0);
+  const sum = (track.ratingsSum ?? 0) + (track.rating ?? 0);
+  return { avg: count > 0 ? sum / count : 0, count };
+}
+
+/** All stars across a list of tracks, so a project shows one combined rating. */
+export function combinedRatingOf(tracks: RatingLike[]): { avg: number; count: number } {
+  let sum = 0;
+  let count = 0;
+  for (const t of tracks) {
+    sum += (t.ratingsSum ?? 0) + (t.rating ?? 0);
+    count += (t.ratingsCount ?? 0) + (t.rating ? 1 : 0);
+  }
+  return { avg: count > 0 ? sum / count : 0, count };
+}

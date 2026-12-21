@@ -8,16 +8,20 @@ import {
   Link2,
   Loader2,
   Pencil,
+  Pin,
   Play,
   Plus,
   Share2,
+  Sparkles,
+  Star,
   Trash2,
   Upload,
   Users,
 } from 'lucide-react';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import {
   cn,
+  combinedRatingOf,
   formatLongDuration,
   formatNumber,
   formatRelative,
@@ -28,18 +32,22 @@ import {
   tracksForProject,
 } from '@/lib/format';
 import type { Folder, LibraryData, Project, Track } from '@/lib/types';
-import type { PlayerController } from '@/lib/useAudioPlayer';
+import { libraryStats } from '@/lib/unlocks';
+import { FlairModal } from '../FlairModal';
 import { TrackTable } from '../TrackTable';
 
 type ProjectDetailProps = {
   data: LibraryData;
   project: Project;
   folder: Folder | null;
-  player: PlayerController;
+  currentId: string | null;
+  isPlaying: boolean;
   onBack: () => void;
   onPlayTrack: (trackId: string, queueIds: string[]) => void;
-  onToggleFavorite: (trackId: string) => void;
+  onTogglePinTrack: (trackId: string) => void;
+  onTogglePinProject: () => void;
   onOpenTrack: (trackId: string) => void;
+  onOpenSettings: (trackId: string) => void;
   onShareTrack: (trackId: string) => void;
   onShareProject: () => void;
   onUpload: (discNumber?: number) => void;
@@ -47,17 +55,22 @@ type ProjectDetailProps = {
   onAddDisc: () => Promise<unknown>;
   onDeleteProject: () => void;
   onOpenShareLinks: () => void;
+  /** Saves a cover flair for a song or an album ('none' removes it). */
+  onSetFlair: (targetType: 'track' | 'project', id: string, flair: string) => void;
 };
 
-export function ProjectDetail({
+export const ProjectDetail = memo(function ProjectDetail({
   data,
   project,
   folder,
-  player,
+  currentId,
+  isPlaying,
   onBack,
   onPlayTrack,
-  onToggleFavorite,
+  onTogglePinTrack,
+  onTogglePinProject,
   onOpenTrack,
+  onOpenSettings,
   onShareTrack,
   onShareProject,
   onUpload,
@@ -65,8 +78,11 @@ export function ProjectDetail({
   onAddDisc,
   onDeleteProject,
   onOpenShareLinks,
+  onSetFlair,
 }: ProjectDetailProps) {
   const [addingDisc, setAddingDisc] = useState(false);
+  // True while the cover flair picker is open.
+  const [flairOpen, setFlairOpen] = useState(false);
   const tracks = tracksForProject(data.tracks, project.id);
   const discCount = projectDiscCount(project, tracks);
   const discs = Array.from({ length: discCount }, (_, i) => {
@@ -78,6 +94,7 @@ export function ProjectDetail({
   const totalDuration = sumDuration(tracks);
   const plays = tracks.reduce((sum, t) => sum + t.plays, 0);
   const listeners = tracks.reduce((sum, t) => sum + t.listeners, 0);
+  const rating = combinedRatingOf(tracks);
   const multiDisc = discCount > 1;
   const canAddDisc = discCount < 12 && !addingDisc;
 
@@ -97,11 +114,12 @@ export function ProjectDetail({
   const tableProps = {
     projects: data.projects,
     shares: data.shares,
-    currentId: player.currentId,
-    isPlaying: player.isPlaying,
+    currentId,
+    isPlaying,
     onPlayTrack: playAlbumTrack,
-    onToggleFavorite,
+    onTogglePinTrack,
     onOpenTrack,
+    onOpenSettings,
     onShareTrack,
     showProject: false,
     showHeader: true,
@@ -140,7 +158,7 @@ export function ProjectDetail({
         <div className="disc-empty">
           <p>
             No tracks on Disc {disc} yet. Upload new tracks to this disc, or change a track&apos;s Disc in
-            its details.
+            Track settings (the ••• button on the track).
           </p>
           <button type="button" className="btn btn-outline btn-sm" onClick={() => onUpload(disc)}>
             <Upload size={14} /> Add tracks to Disc {disc}
@@ -162,9 +180,15 @@ export function ProjectDetail({
       <header className="project-hero">
         <div className="project-hero-cover">
           <img src={project.artwork} alt="" />
+          {project.flair ? <span className="cover-flair" data-flair={project.flair} aria-hidden="true" /> : null}
         </div>
         <div className="project-hero-copy">
           <div className="focus-tags">
+            {project.pinned ? (
+              <span className="tag-pill">
+                <Pin size={11} fill="currentColor" /> Pinned
+              </span>
+            ) : null}
             {project.tags.map((tag) => (
               <span className="tag-pill" key={tag}>
                 {tag}
@@ -198,6 +222,14 @@ export function ProjectDetail({
             <span className="inline-icon">
               <Users size={13} /> {formatNumber(listeners)} listeners
             </span>
+            {rating.count > 0 ? (
+              <>
+                <i />
+                <span className="inline-icon" title="Every star from every track in this project">
+                  <Star size={13} /> {rating.avg.toFixed(1)} · {pluralize(rating.count, 'rating')}
+                </span>
+              </>
+            ) : null}
           </div>
 
           <div className="project-hero-actions">
@@ -214,6 +246,24 @@ export function ProjectDetail({
             </button>
             <button type="button" className="btn btn-outline btn-lg" onClick={onShareProject}>
               <Share2 size={16} /> Share
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-lg"
+              onClick={() => setFlairOpen(true)}
+              title="Pick a cover flair for this album"
+            >
+              <Sparkles size={16} /> Flair
+            </button>
+            <button
+              type="button"
+              className={cn('icon-btn lg bordered', project.pinned && 'is-fav')}
+              onClick={onTogglePinProject}
+              aria-label={project.pinned ? 'Unpin project' : 'Pin project'}
+              aria-pressed={!!project.pinned}
+              title={project.pinned ? 'Unpin project' : 'Pin to the top of your library'}
+            >
+              <Pin size={16} fill={project.pinned ? 'currentColor' : 'none'} />
             </button>
             <button type="button" className="icon-btn lg bordered" onClick={onEditProject} aria-label="Edit project" title="Edit project">
               <Pencil size={16} />
@@ -302,6 +352,20 @@ export function ProjectDetail({
           />
         )}
       </section>
+
+      {flairOpen ? (
+        <FlairModal
+          kind="album"
+          name={project.title}
+          current={project.flair}
+          stats={libraryStats(data)}
+          onClose={() => setFlairOpen(false)}
+          onPick={(flair) => {
+            setFlairOpen(false);
+            onSetFlair('project', project.id, flair);
+          }}
+        />
+      ) : null}
     </div>
   );
-}
+});

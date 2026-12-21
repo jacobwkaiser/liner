@@ -14,6 +14,7 @@ import {
   Upload,
   Users,
 } from 'lucide-react';
+import { memo } from 'react';
 import {
   formatDuration,
   formatLongDate,
@@ -27,7 +28,6 @@ import {
   tracksForProject,
 } from '@/lib/format';
 import type { LibraryData } from '@/lib/types';
-import type { PlayerController } from '@/lib/useAudioPlayer';
 import type { View } from '@/lib/views';
 import { ActivityRow } from '../ActivityRow';
 import { ProjectCard } from '../ProjectCard';
@@ -36,10 +36,13 @@ import { Equalizer } from '../Waveform';
 
 type HomeViewProps = {
   data: LibraryData;
-  player: PlayerController;
+  currentId: string | null;
+  isPlaying: boolean;
   onPlayTrack: (trackId: string, queueIds: string[]) => void;
-  onToggleFavorite: (trackId: string) => void;
+  onTogglePinTrack: (trackId: string) => void;
+  onTogglePinProject: (projectId: string) => void;
   onOpenTrack: (trackId: string) => void;
+  onOpenSettings: (trackId: string) => void;
   onShareTrack: (trackId: string) => void;
   onShareProject: (projectId: string) => void;
   onOpenProject: (projectId: string) => void;
@@ -49,12 +52,15 @@ type HomeViewProps = {
   onRecord: () => void;
 };
 
-export function HomeView({
+export const HomeView = memo(function HomeView({
   data,
-  player,
+  currentId,
+  isPlaying,
   onPlayTrack,
-  onToggleFavorite,
+  onTogglePinTrack,
+  onTogglePinProject,
   onOpenTrack,
+  onOpenSettings,
   onShareTrack,
   onShareProject,
   onOpenProject,
@@ -215,7 +221,7 @@ export function HomeView({
             {latestTracks.length > 0 && (
               <div className="focus-mini-tracks">
                 {latestTracks.slice(0, 3).map((track) => {
-                  const isCurrent = player.currentId === track.id;
+                  const isCurrent = currentId === track.id;
                   return (
                     <button
                       type="button"
@@ -224,7 +230,7 @@ export function HomeView({
                       onClick={() => onPlayTrack(track.id, latestTracks.map((t) => t.id))}
                     >
                       <span className="mini-track-play">
-                        {isCurrent && player.isPlaying ? <Equalizer /> : <Play size={12} fill="currentColor" />}
+                        {isCurrent && isPlaying ? <Equalizer /> : <Play size={12} fill="currentColor" />}
                       </span>
                       <span className="mini-track-title">{track.title}</span>
                       <span className="mini-track-ver">v{track.version}</span>
@@ -303,6 +309,7 @@ export function HomeView({
                   onOpen={() => onOpenProject(project.id)}
                   onPlayAll={() => tracks[0] && onPlayTrack(tracks[0].id, tracks.map((t) => t.id))}
                   onShare={() => onShareProject(project.id)}
+                  onTogglePin={() => onTogglePinProject(project.id)}
                 />
               );
             })}
@@ -324,15 +331,16 @@ export function HomeView({
           tracks={recentTracks.slice(0, 5)}
           projects={activeProjects}
           shares={data.shares}
-          currentId={player.currentId}
-          isPlaying={player.isPlaying}
+          currentId={currentId}
+          isPlaying={isPlaying}
           onPlayTrack={onPlayTrack}
-          onToggleFavorite={onToggleFavorite}
+          onTogglePinTrack={onTogglePinTrack}
           onOpenTrack={onOpenTrack}
+          onOpenSettings={onOpenSettings}
           onShareTrack={onShareTrack}
           className="card-table"
         />
       </section>
     </div>
   );
-}
+});

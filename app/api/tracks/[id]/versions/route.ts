@@ -73,6 +73,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     peaks,
     createdAt: now,
     note: note || 'New version',
+    originalFileName: file.name,
   };
 
   track.versions.push(version);

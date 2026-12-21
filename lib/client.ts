@@ -103,6 +103,22 @@ export async function apiRecordPlay(
   return data as { plays: number; listeners: number };
 }
 
+export async function apiRateShare(
+  token: string,
+  trackId: string,
+  stars: number,
+  password?: string,
+): Promise<{ ratingsSum: number; ratingsCount: number }> {
+  const res = await fetch(`/api/share/${encodeURIComponent(token)}/rate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ trackId, stars, password }),
+  });
+  const data = await parseJson(res);
+  if (!res.ok) throw new Error(data?.error || 'Could not send your rating.');
+  return data as { ratingsSum: number; ratingsCount: number };
+}
+
 export async function apiDiscover(): Promise<DiscoverItem[]> {
   const res = await fetch('/api/discover', { cache: 'no-store' });
   const data = await parseJson(res);

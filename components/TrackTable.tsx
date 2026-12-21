@@ -1,9 +1,10 @@
 'use client';
 
-import { Link2, MoreHorizontal, Pause, Play, StickyNote } from 'lucide-react';
+import { Link2, MoreHorizontal, Pause, Pin, Play, StickyNote } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { cn, formatDuration, formatRelative, pad2 } from '@/lib/format';
+import { cn, combinedRating, formatDuration, formatRelative, pad2 } from '@/lib/format';
 import type { Project, SharePublic, Track } from '@/lib/types';
+import { RatingBadge } from './RatingBadge';
 import { Equalizer } from './Waveform';
 
 export type TrackTableProps = {
@@ -13,8 +14,10 @@ export type TrackTableProps = {
   currentId: string | null;
   isPlaying: boolean;
   onPlayTrack: (trackId: string, queueIds: string[]) => void;
-  onToggleFavorite: (trackId: string) => void;
+  /** Shows a pin button on each row when set. */
+  onTogglePinTrack?: (trackId: string) => void;
   onOpenTrack: (trackId: string) => void;
+  onOpenSettings: (trackId: string) => void;
   onShareTrack: (trackId: string) => void;
   showProject?: boolean;
   showHeader?: boolean;
@@ -29,8 +32,9 @@ export function TrackTable({
   currentId,
   isPlaying,
   onPlayTrack,
-  onToggleFavorite,
+  onTogglePinTrack,
   onOpenTrack,
+  onOpenSettings,
   onShareTrack,
   showProject = true,
   showHeader = true,
@@ -66,6 +70,7 @@ export function TrackTable({
           const playingThis = isCurrent && isPlaying;
           const project = track.projectId ? projectsById.get(track.projectId) : null;
           const hasShare = sharedTrackIds.has(track.id);
+          const rating = combinedRating(track);
           return (
             <div
               key={track.id}
@@ -76,7 +81,7 @@ export function TrackTable({
               }}
               role="button"
               tabIndex={0}
-              aria-label={`Open details for ${track.title}`}
+              aria-label={`Open ${track.title}`}
             >
               <button
                 type="button"
@@ -95,11 +100,19 @@ export function TrackTable({
                 </span>
               </button>
 
-              <img className="track-cover" src={track.artwork} alt="" loading="lazy" />
+              <span className="track-cover-wrap">
+                <img className="track-cover" src={track.artwork} alt="" loading="lazy" />
+                {track.flair ? <span className="cover-flair" data-flair={track.flair} aria-hidden="true" /> : null}
+              </span>
 
               <div className="track-main">
                 <div className="track-title-line">
                   <span className="track-title">{track.title}</span>
+                  {track.pinned ? (
+                    <span className="track-flag is-pinned" title="Pinned">
+                      <Pin size={12.5} fill="currentColor" />
+                    </span>
+                  ) : null}
                   {track.notes ? (
                     <span className="track-flag" title="Has notes">
                       <StickyNote size={12.5} />
@@ -111,6 +124,7 @@ export function TrackTable({
                     </span>
                   ) : null}
                   {track.version > 1 && <span className="version-pill">v{track.version}</span>}
+                  {rating.count > 0 && <RatingBadge avg={rating.avg} count={rating.count} size={12} />}
                 </div>
                 <div className="track-sub">
                   {showProject ? (
@@ -148,6 +162,21 @@ export function TrackTable({
               <div className="track-duration col-duration">{formatDuration(track.duration)}</div>
 
               <div className="track-actions">
+                {onTogglePinTrack ? (
+                  <button
+                    type="button"
+                    className={cn('icon-btn sm pin-btn', track.pinned && 'is-pinned')}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onTogglePinTrack(track.id);
+                    }}
+                    aria-label={track.pinned ? `Unpin ${track.title}` : `Pin ${track.title}`}
+                    aria-pressed={!!track.pinned}
+                    title={track.pinned ? 'Unpin' : 'Pin to the top'}
+                  >
+                    <Pin size={15} fill={track.pinned ? 'currentColor' : 'none'} />
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="icon-btn sm row-share-btn"
@@ -165,10 +194,10 @@ export function TrackTable({
                   className="icon-btn sm"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onOpenTrack(track.id);
+                    onOpenSettings(track.id);
                   }}
-                  aria-label={`More options for ${track.title}`}
-                  title="Track details"
+                  aria-label={`Track settings for ${track.title}`}
+                  title="Track settings"
                 >
                   <MoreHorizontal size={18} />
                 </button>

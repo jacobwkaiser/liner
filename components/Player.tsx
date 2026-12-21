@@ -13,7 +13,6 @@ import {
   SkipBack,
   SkipForward,
   SlidersHorizontal,
-  Star,
   Volume2,
   X,
 } from 'lucide-react';
@@ -21,6 +20,7 @@ import { useEffect, useRef } from 'react';
 import { clamp, cn, formatBytes, formatDuration, formatRelative, pluralize } from '@/lib/format';
 import type { Project } from '@/lib/types';
 import type { PlayerController } from '@/lib/useAudioPlayer';
+import { StarRating } from './StarRating';
 import { Waveform } from './Waveform';
 
 type PlayerProps = {
@@ -28,8 +28,11 @@ type PlayerProps = {
   projects: Project[];
   expanded: boolean;
   onExpandedChange: (open: boolean) => void;
-  onToggleFavorite: (trackId: string) => void;
+  /** Sets your own star rating for a track. 0 clears it. */
+  onSetRating: (trackId: string, rating: number) => void;
   onOpenTrack: (trackId: string) => void;
+  onOpenSettings: (trackId: string) => void;
+  onOpenProject: (projectId: string) => void;
   onShareTrack: (trackId: string) => void;
 };
 
@@ -109,8 +112,10 @@ export function Player({
   projects,
   expanded,
   onExpandedChange,
-  onToggleFavorite,
+  onSetRating,
   onOpenTrack,
+  onOpenSettings,
+  onOpenProject,
   onShareTrack,
 }: PlayerProps) {
   const track = player.currentTrack;
@@ -178,15 +183,14 @@ export function Player({
                 {player.speed !== 1 ? ` · ${player.speed.toFixed(2)}×` : ''}
               </span>
             </div>
-            <button
-              type="button"
-              className={cn('icon-btn pd-btn pd-star', track.favorite && 'is-fav')}
-              onClick={() => onToggleFavorite(track.id)}
-              aria-label={track.favorite ? 'Unstar track' : 'Star track'}
-              title={track.favorite ? 'Remove from Starred' : 'Add to Starred'}
-            >
-              <Star size={16} fill={track.favorite ? 'currentColor' : 'none'} />
-            </button>
+            <span className="pd-rate" title={track.rating ? `Your rating: ${track.rating} of 5 stars` : 'Rate this track from 1 to 5 stars'}>
+              <StarRating
+                value={track.rating ?? 0}
+                onChange={(next) => onSetRating(track.id, next)}
+                size={14}
+                label={`Rate ${track.title} from 1 to 5 stars`}
+              />
+            </span>
           </div>
 
           <div className="pd-center">
@@ -288,9 +292,10 @@ export function Player({
                   className="icon-btn bordered"
                   onClick={() => {
                     onExpandedChange(false);
-                    onOpenTrack(track.id);
+                    onOpenSettings(track.id);
                   }}
-                  title="Track details"
+                  title="Track settings"
+                  aria-label="Track settings"
                 >
                   <SlidersHorizontal size={16} />
                 </button>
@@ -318,7 +323,7 @@ export function Player({
                       className="np-project-link"
                       onClick={() => {
                         onExpandedChange(false);
-                        onOpenTrack(track.id);
+                        onOpenProject(project.id);
                       }}
                     >
                       {project.title} <ArrowUpRight size={14} />

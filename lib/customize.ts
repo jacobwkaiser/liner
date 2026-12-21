@@ -6,9 +6,11 @@
  * (see lib/friends.ts), so their stars, planets and sky never follow yours.
  */
 
+import type { FeatureId } from './unlocks';
+
 export type CoverShape = 'square' | 'rounded' | 'circle';
 export type PathStyle = 'solid' | 'dashed' | 'dotted';
-export type NebulaToneId = 'dream' | 'ember' | 'lagoon' | 'orchid' | 'jade' | 'frost';
+export type NebulaToneId = 'dream' | 'ember' | 'lagoon' | 'orchid' | 'jade' | 'frost' | 'gilded' | 'twilight' | 'nova';
 
 export type SunSettings = {
   /** last picked sun swatch, or "custom" after touching a colour */
@@ -24,6 +26,14 @@ export type SunSettings = {
   rings: boolean;
   rays: boolean;
   moon: boolean;
+  /** A small second star that circles yours. */
+  companion: boolean;
+  /** Hide the star behind a dark disc with a blazing rim. */
+  eclipse: boolean;
+  /** Star shop: burning loops of fire that arc off the star. */
+  flare: boolean;
+  /** Star shop: two bright beams that sweep around the star. */
+  beams: boolean;
   /** Surface features, 0 (off) to 1 (full). */
   land: number;
   water: number;
@@ -38,6 +48,10 @@ export type OrbitSettings = {
   spread: number;
   planetSize: number;
   tilt: number;
+  /** Height of the orbit plane above (+) or below (−) the star, in world units. */
+  height: number;
+  /** 0 = each orbit at its own tilt and height, 1 = every orbit on one flat plane. */
+  flat: number;
   speed: number;
   pathOpacity: number;
   pathWidth: number;
@@ -46,6 +60,12 @@ export type OrbitSettings = {
   shape: CoverShape;
   halo: boolean;
   labels: boolean;
+  /** A soft glow along the orbit lines. */
+  pathGlow: boolean;
+  /** Star shop: glowing dust trails behind each song cover. */
+  cometDust: boolean;
+  /** Star shop: orbit lines flow with moving light. */
+  holo: boolean;
 };
 
 export type SkySettings = {
@@ -58,6 +78,20 @@ export type SkySettings = {
   starTint: string;
   twinkle: number;
   shooting: number;
+  /** Soft ribbons of light across the sky, 0 (off) to 1 (full). */
+  aurora: number;
+  /** A bright band of stars across the sky, 0 (off) to 1 (full). */
+  milkyWay: number;
+  /** Bright meteor streaks racing across the sky, 0 (off) to 1 (full). */
+  meteorStorm: number;
+  /** A slow turning spiral of light in the sky, 0 (off) to 1 (full). */
+  cosmicRift: number;
+  /** Star shop: a slow rain of glittering stars, 0 (off) to 1 (full). */
+  starRain: number;
+  /** Star shop: tall ribbons of light swaying in the sky, 0 (off) to 1 (full). */
+  pillars: number;
+  /** Star shop: streams of light blowing out from your star, 0 (off) to 1 (full). */
+  solarWind: number;
   grain: number;
   vignette: number;
 };
@@ -145,6 +179,9 @@ export const SUN_PALETTES: SunPalette[] = [
   { id: 'coral', name: 'Coral', core: '#fff0e4', mid: '#ff8a6b', edge: '#a1362f', glow: '#ff7a5c' },
   { id: 'lagoon', name: 'Lagoon', core: '#e8fbff', mid: '#3fd0e8', edge: '#0d4e73', glow: '#38c8e8' },
   { id: 'lime', name: 'Lime', core: '#f4ffd6', mid: '#9be04a', edge: '#2d6a12', glow: '#93e03c' },
+  { id: 'neon', name: 'Neon', core: '#f2fff0', mid: '#6dff8a', edge: '#0d6b3a', glow: '#5dff86' },
+  { id: 'twilight', name: 'Twilight', core: '#f3e8ff', mid: '#8a6cff', edge: '#241a7a', glow: '#8a6cff' },
+  { id: 'nova', name: 'Nova', core: '#fff8e1', mid: '#ffb03a', edge: '#e0265a', glow: '#ff7a4a' },
 ];
 
 export function sunPaletteById(id: string): SunPalette | undefined {
@@ -160,6 +197,9 @@ export const NEBULA_TONES: NebulaTone[] = [
   { id: 'orchid', name: 'Orchid', colors: [[230, 70, 220], [120, 50, 255], [255, 110, 170], [70, 30, 180], [200, 40, 160]] },
   { id: 'jade', name: 'Jade', colors: [[30, 200, 120], [18, 120, 90], [90, 230, 180], [10, 70, 90], [140, 230, 80]] },
   { id: 'frost', name: 'Frost', colors: [[200, 220, 255], [120, 150, 210], [230, 240, 255], [80, 100, 160], [170, 185, 230]] },
+  { id: 'gilded', name: 'Gilded', colors: [[255, 190, 70], [255, 120, 40], [255, 230, 150], [120, 70, 20], [255, 160, 80]] },
+  { id: 'twilight', name: 'Twilight', colors: [[90, 70, 255], [230, 70, 200], [70, 200, 255], [40, 30, 130], [160, 80, 255]] },
+  { id: 'nova', name: 'Nova', colors: [[255, 110, 190], [60, 200, 255], [255, 225, 110], [150, 60, 255], [255, 140, 80]] },
 ];
 
 const NEBULA_GEOMETRY = [
@@ -201,6 +241,10 @@ export const DEFAULT_CUSTOMIZATION: Customization = {
     rings: false,
     rays: false,
     moon: false,
+    companion: false,
+    eclipse: false,
+    flare: false,
+    beams: false,
     land: 0,
     water: 0,
     clouds: 0,
@@ -213,6 +257,8 @@ export const DEFAULT_CUSTOMIZATION: Customization = {
     spread: 1,
     planetSize: 1,
     tilt: 1,
+    height: 0,
+    flat: 0,
     speed: 1,
     pathOpacity: 0.16,
     pathWidth: 1,
@@ -221,6 +267,9 @@ export const DEFAULT_CUSTOMIZATION: Customization = {
     shape: 'square',
     halo: false,
     labels: true,
+    pathGlow: false,
+    cometDust: false,
+    holo: false,
   },
   sky: {
     background: '#04050b',
@@ -232,6 +281,13 @@ export const DEFAULT_CUSTOMIZATION: Customization = {
     starTint: '#ffffff',
     twinkle: 1,
     shooting: 0,
+    aurora: 0,
+    milkyWay: 0,
+    meteorStorm: 0,
+    cosmicRift: 0,
+    starRain: 0,
+    pillars: 0,
+    solarWind: 0,
     grain: 1,
     vignette: 1,
   },
@@ -328,6 +384,61 @@ export const SCENE_PRESETS: ScenePreset[] = [
       motion: { depthBlur: 0.9 },
     }),
   },
+  {
+    id: 'prism',
+    name: 'Prism',
+    blurb: 'Neon green star under violet curtains of light',
+    value: makeLook({
+      sun: { preset: 'neon', core: '#f2fff0', mid: '#6dff8a', edge: '#0d6b3a', glow: '#5dff86', rings: true, glowStrength: 1.2, pulse: 1.1, water: 0.3, clouds: 0.25 },
+      orbits: { speed: 1.15, spread: 1.08, tilt: 1.12, shape: 'circle', halo: true, pathTint: '#b6ffd0', pathOpacity: 0.3, pathStyle: 'dotted', pathGlow: true },
+      sky: { background: '#05041a', nebulaTone: 'twilight', nebulaOpacity: 1.05, nebulaSpeed: 1.1, starTint: '#d9e6ff', starDensity: 1.3, starBrightness: 1.05, shooting: 0.4, aurora: 0.65, grain: 0.9, twinkle: 1.05 },
+      motion: { autoOrbit: true, autoSpeed: 0.5, depthBlur: 1.1 },
+    }),
+  },
+  {
+    id: 'comet',
+    name: 'Comet',
+    blurb: 'A golden twin star racing under the Milky Way',
+    value: makeLook({
+      sun: { preset: 'gold', core: '#fff8d6', mid: '#ffd23f', edge: '#a86a00', glow: '#ffc93c', companion: true, rays: true, glowStrength: 1.25, pulse: 1.2 },
+      orbits: { speed: 1.6, spread: 1.1, tilt: 1.18, shape: 'rounded', halo: true, pathTint: '#ffe7a6', pathOpacity: 0.32, pathStyle: 'dashed', pathGlow: true },
+      sky: { background: '#06040c', nebulaTone: 'dream', nebulaOpacity: 0.85, nebulaSpeed: 1.3, starTint: '#fff1d6', starDensity: 1.45, starBrightness: 1.1, shooting: 0.9, milkyWay: 0.95, grain: 1, twinkle: 1.15 },
+      motion: { autoOrbit: true, autoSpeed: 0.7, depthBlur: 1.15 },
+    }),
+  },
+  {
+    id: 'binary',
+    name: 'Binary',
+    blurb: 'Two violet stars in a ringed dance over gilded clouds',
+    value: makeLook({
+      sun: { preset: 'twilight', core: '#f3e8ff', mid: '#8a6cff', edge: '#241a7a', glow: '#8a6cff', companion: true, moon: true, rings: true, glowStrength: 1.15, churn: 1.1, land: 0.35, water: 0.3, clouds: 0.2 },
+      orbits: { speed: 0.95, spread: 1.1, tilt: 1.2, shape: 'circle', halo: true, pathTint: '#d3c2ff', pathOpacity: 0.3, pathStyle: 'dotted', pathGlow: true },
+      sky: { background: '#0b0616', nebulaTone: 'gilded', nebulaOpacity: 0.95, nebulaSpeed: 0.8, starTint: '#ffe8c2', starDensity: 1.25, starBrightness: 1.05, shooting: 0.35, aurora: 0.35, grain: 0.95, twinkle: 1.05 },
+      motion: { autoOrbit: true, autoSpeed: 0.45, depthBlur: 1.1 },
+    }),
+  },
+  {
+    id: 'blacksun',
+    name: 'Black Sun',
+    blurb: 'A dark eclipse ringed with fire under a burning sky',
+    value: makeLook({
+      sun: { preset: ember.id, core: ember.core, mid: ember.mid, edge: ember.edge, glow: ember.glow, eclipse: true, rings: true, rays: true, glowStrength: 1.5, pulse: 1.3 },
+      orbits: { speed: 0.85, spread: 1.1, tilt: 1.18, shape: 'circle', halo: true, pathTint: '#ffb08a', pathOpacity: 0.34, pathStyle: 'dashed', pathGlow: true },
+      sky: { background: '#0a0204', nebulaTone: 'ember', nebulaOpacity: 1.15, nebulaSpeed: 0.9, starTint: '#ffd9b0', starDensity: 1.3, starBrightness: 1.1, shooting: 0.8, meteorStorm: 0.8, cosmicRift: 0.75, aurora: 0.3, grain: 1.05, twinkle: 1.1 },
+      motion: { autoOrbit: true, autoSpeed: 0.45, depthBlur: 1.15 },
+    }),
+  },
+  {
+    id: 'rapture',
+    name: 'Rapture',
+    blurb: 'A blazing rainbow star at the heart of everything',
+    value: makeLook({
+      sun: { preset: 'nova', core: '#fff8e1', mid: '#ffb03a', edge: '#e0265a', glow: '#ff7a4a', companion: true, moon: true, rings: true, rays: true, glowStrength: 1.6, pulse: 1.4, churn: 1.4 },
+      orbits: { speed: 1.25, spread: 1.14, tilt: 1.22, shape: 'rounded', halo: true, pathTint: '#ffd6ec', pathOpacity: 0.4, pathStyle: 'dotted', pathGlow: true },
+      sky: { background: '#07030f', nebulaTone: 'nova', nebulaOpacity: 1.2, nebulaSpeed: 1.2, starTint: '#ffe8f4', starDensity: 1.5, starBrightness: 1.15, shooting: 1, meteorStorm: 1, cosmicRift: 1, aurora: 0.9, milkyWay: 0.9, grain: 0.95, twinkle: 1.15 },
+      motion: { autoOrbit: true, autoSpeed: 0.6, depthBlur: 1.15 },
+    }),
+  },
 ];
 
 /* ---------- validation + storage ---------- */
@@ -370,6 +481,10 @@ export function normalizeCustomization(raw: unknown): Customization {
       rings: bool(rs.rings, d.sun.rings),
       rays: bool(rs.rays, d.sun.rays),
       moon: bool(rs.moon, d.sun.moon),
+      companion: bool(rs.companion, d.sun.companion),
+      eclipse: bool(rs.eclipse, d.sun.eclipse),
+      flare: bool(rs.flare, d.sun.flare),
+      beams: bool(rs.beams, d.sun.beams),
       land: num(rs.land, 0, 1, d.sun.land),
       water: num(rs.water, 0, 1, d.sun.water),
       clouds: num(rs.clouds, 0, 1, d.sun.clouds),
@@ -382,6 +497,8 @@ export function normalizeCustomization(raw: unknown): Customization {
       spread: num(ro.spread, 0.7, 1.5, d.orbits.spread),
       planetSize: num(ro.planetSize, 0.65, 1.4, d.orbits.planetSize),
       tilt: num(ro.tilt, 0.35, 1.6, d.orbits.tilt),
+      height: num(ro.height, -2.4, 2.4, d.orbits.height),
+      flat: num(ro.flat, 0, 1, d.orbits.flat),
       speed: num(ro.speed, 0, 3, d.orbits.speed),
       pathOpacity: num(ro.pathOpacity, 0, 0.8, d.orbits.pathOpacity),
       pathWidth: num(ro.pathWidth, 0.5, 3, d.orbits.pathWidth),
@@ -390,6 +507,9 @@ export function normalizeCustomization(raw: unknown): Customization {
       shape: oneOf(ro.shape, SHAPES, d.orbits.shape),
       halo: bool(ro.halo, d.orbits.halo),
       labels: bool(ro.labels, d.orbits.labels),
+      pathGlow: bool(ro.pathGlow, d.orbits.pathGlow),
+      cometDust: bool(ro.cometDust, d.orbits.cometDust),
+      holo: bool(ro.holo, d.orbits.holo),
     },
     sky: {
       background: normalizeHex(rk.background, d.sky.background),
@@ -401,6 +521,13 @@ export function normalizeCustomization(raw: unknown): Customization {
       starTint: normalizeHex(rk.starTint, d.sky.starTint),
       twinkle: num(rk.twinkle, 0, 1.5, d.sky.twinkle),
       shooting: num(rk.shooting, 0, 1, d.sky.shooting),
+      aurora: num(rk.aurora, 0, 1, d.sky.aurora),
+      milkyWay: num(rk.milkyWay, 0, 1, d.sky.milkyWay),
+      meteorStorm: num(rk.meteorStorm, 0, 1, d.sky.meteorStorm),
+      cosmicRift: num(rk.cosmicRift, 0, 1, d.sky.cosmicRift),
+      starRain: num(rk.starRain, 0, 1, d.sky.starRain),
+      pillars: num(rk.pillars, 0, 1, d.sky.pillars),
+      solarWind: num(rk.solarWind, 0, 1, d.sky.solarWind),
       grain: num(rk.grain, 0, 1.8, d.sky.grain),
       vignette: num(rk.vignette, 0, 1.5, d.sky.vignette),
     },
@@ -495,10 +622,13 @@ const rnd = (min: number, max: number) => min + Math.random() * (max - min);
 const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
 const coin = (chance = 0.5) => Math.random() < chance;
 
-/** Build a fresh, always-valid look: new palette, sky, orbit style and motion. */
-export function randomizeCustomization(): Customization {
-  const pal = pick(SUN_PALETTES);
-  const tone = pick(NEBULA_TONES);
+/** Build a fresh, always-valid look: new palette, sky, orbit style and motion.
+ *  `isUnlocked` keeps "Surprise me" to the looks the user has unlocked so far. */
+export function randomizeCustomization(isUnlocked: (feature: FeatureId) => boolean = () => true): Customization {
+  const palettes = SUN_PALETTES.filter((p) => isUnlocked(`palette:${p.id}` as FeatureId));
+  const tones = NEBULA_TONES.filter((t) => isUnlocked(`nebula:${t.id}` as FeatureId));
+  const pal = pick(palettes.length ? palettes : SUN_PALETTES);
+  const tone = pick(tones.length ? tones : NEBULA_TONES);
   const shape = pick(SHAPES);
   const pathStyle = pick(PATH_STYLES);
   const dark = pick(BACKGROUNDS);
@@ -512,10 +642,14 @@ export function randomizeCustomization(): Customization {
     glowStrength: r2(rnd(0.7, 1.45)),
     churn: r2(rnd(0.5, 1.9)),
     pulse: r2(rnd(0.6, 1.7)),
-    rings: coin(0.45),
-    rays: coin(0.4),
-    moon: coin(0.38),
-    land: coin(0.55) ? r2(rnd(0.28, 0.78)) : 0,
+    rings: isUnlocked('sun:rings') && coin(0.45),
+    rays: isUnlocked('sun:rays') && coin(0.4),
+    moon: isUnlocked('sun:moon') && coin(0.38),
+          companion: isUnlocked('sun:companion') && coin(0.3),
+      eclipse: isUnlocked('sun:eclipse') && coin(0.18),
+      flare: isUnlocked('sun:flare') && coin(0.4),
+      beams: isUnlocked('sun:beams') && coin(0.35),
+      land: coin(0.55) ? r2(rnd(0.28, 0.78)) : 0,
     water: coin(0.55) ? r2(rnd(0.28, 0.78)) : 0,
     clouds: coin(0.5) ? r2(rnd(0.22, 0.72)) : 0,
     storm: coin(0.4) ? r2(rnd(0.24, 0.76)) : 0,
@@ -531,6 +665,8 @@ export function randomizeCustomization(): Customization {
       spread: r2(rnd(0.95, 1.25)),
       planetSize: r2(rnd(0.92, 1.15)),
       tilt: r2(rnd(0.8, 1.3)),
+      height: r2(rnd(-1.1, 1.1)),
+      flat: coin(0.3) ? r2(rnd(0.35, 1)) : 0,
       speed: r2(rnd(0.65, 1.65)),
       pathOpacity: r2(rnd(0.14, 0.36)),
       pathWidth: r2(rnd(0.8, 1.8)),
@@ -539,6 +675,9 @@ export function randomizeCustomization(): Customization {
       shape,
       halo: coin(0.65),
       labels: true,
+      pathGlow: isUnlocked('orbits:pathGlow') && coin(0.4),
+      cometDust: isUnlocked('orbits:cometDust') && coin(0.45),
+      holo: isUnlocked('orbits:holo') && coin(0.35),
     },
     sky: {
       background: dark,
@@ -550,6 +689,13 @@ export function randomizeCustomization(): Customization {
       starTint,
       twinkle: r2(rnd(0.7, 1.25)),
       shooting: coin(0.65) ? r2(rnd(0.15, 0.65)) : 0,
+      aurora: isUnlocked('sky:aurora') && coin(0.4) ? r2(rnd(0.25, 0.75)) : 0,
+      milkyWay: isUnlocked('sky:milkyWay') && coin(0.4) ? r2(rnd(0.3, 0.85)) : 0,
+      meteorStorm: isUnlocked('sky:meteorStorm') && coin(0.3) ? r2(rnd(0.3, 0.9)) : 0,
+      cosmicRift: isUnlocked('sky:cosmicRift') && coin(0.3) ? r2(rnd(0.3, 0.9)) : 0,
+      starRain: isUnlocked('sky:starRain') && coin(0.45) ? r2(rnd(0.3, 0.95)) : 0,
+      pillars: isUnlocked('sky:pillars') && coin(0.45) ? r2(rnd(0.35, 1)) : 0,
+      solarWind: isUnlocked('sky:solarWind') && coin(0.4) ? r2(rnd(0.35, 0.9)) : 0,
       grain: r2(rnd(0.6, 1.2)),
       vignette: r2(rnd(0.75, 1.15)),
     },
