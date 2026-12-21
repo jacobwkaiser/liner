@@ -1,6 +1,6 @@
 'use client';
 
-import { LayoutGrid, Orbit, Pause, Play, Plus, Search, ZoomIn, ZoomOut } from 'lucide-react';
+import { LayoutGrid, Orbit, Pause, Play, Plus, Search, ZoomIn, ZoomOut, LocateFixed } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/format';
 import type { LibraryData } from '@/lib/types';
@@ -23,6 +23,9 @@ const FLIGHT_MS = 1100;
 const ZOOM_MIN = -2;
 const ZOOM_MAX = 40;
 const NEAR = 0.22;
+const STAR_START = 4.2;
+const STAR_END = 3.25;
+const smooth = (v: number) => v * v * (3 - 2 * v);
 const DEPTH_SPAN = 4;
 const INTRO = { stackAt: 1100, pop: 280, hold: 320, fly: 1150, spread: 350 };
 let introPlayed = false; // play once per page load, not every time you come back home
@@ -117,6 +120,9 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
   const canvasRef = useRef<HTMLDivElement>(null);
   const coverRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const metaRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const starRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  // Drag offset in px (target eases into cur); only meaningful while zoomed in.
+  const panRef = useRef({ tx: 0, ty: 0, x: 0, y: 0 });
   const modeRef = useRef(mode);
   modeRef.current = mode;
   searchOpenRef.current = searchOpen;
@@ -181,7 +187,23 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
       const zoom = zoomRef.current;
       if (modeRef.current === 'grid' || introOn) zoom.target = 0;
       zoom.cur = reduce ? zoom.target : zoom.cur + (zoom.target - zoom.cur) * (1 - Math.exp(-dt / 130));
-      scroller.parentElement?.style.setProperty('--zoom', zoom.cur.toFixed(3));
+      const stageEl = scroller.parentElement;
+      stageEl?.style.setProperty('--zoom', zoom.cur.toFixed(3));
+      const pan = panRef.current;
+      const lim = Math.min(scroller.clientWidth, scroller.clientHeight) * 0.9 * clamp01(zoom.cur / 2);
+      const plen = Math.hypot(pan.tx, pan.ty);
+      if (plen > lim) {
+        pan.tx *= lim / plen;
+        pan.ty *= lim / plen;
+      }
+      pan.x = reduce ? pan.tx : pan.x + (pan.tx - pan.x) * (1 - Math.exp(-dt / 110));
+      pan.y = reduce ? pan.ty : pan.y + (pan.ty - pan.y) * (1 - Math.exp(-dt / 110));
+      stageEl?.style.setProperty('--panx', pan.x.toFixed(1));
+      stageEl?.style.setProperty('--pany', pan.y.toFixed(1));
+      if (stageEl) {
+        stageEl.dataset.zoomed = zoom.cur > 0.3 ? '1' : '0';
+        stageEl.dataset.off = Math.abs(zoom.target) > 0.05 || plen > 2 ? '1' : '0';
+      }
 
       let t = 0;
       if (introOn) {
@@ -228,7 +250,7 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
         const os = o.size / BASE;
 
         // Dolly toward the scene: far covers grow slowly, near ones rush past and fade out.
-        const dist = 1 + (1 - o.depth) * 3;
+        const dist = 1 + (1 - o.depth) * 2.2;
         const zEff = zoom.cur * (1 - e);
         // Endless tunnel: a cover that passes the camera fades out and returns far in the back.
         const r = ((((dist - zEff - NEAR) % DEPTH_SPAN) + DEPTH_SPAN) % DEPTH_SPAN) + NEAR;
@@ -236,10 +258,14 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
         // Size grows fully with the approach, but spacing only a little, so the back tracks
         // swell into view instead of sliding off the edges.
         const spread = 1 + (persp - 1) * 0.4;
-        const zx = cx + (ox - cx) * spread;
-        const zy = cy + (oy - cy) * spread;
-        const zs = os * persp;
-        const nearFade = clamp01((r - NEAR) / 0.4) * clamp01((DEPTH_SPAN + NEAR - r) / 0.7);
+        const panK = Math.min(2.4, 0.5 + 0.5 * persp);
+        const zx = cx + (ox - cx) * spread + pan.x * panK;
+        const zy = cy + (oy - cy) * spread + pan.y * panK;
+        // Far away a track is just a star; as it approaches it swells and turns into the cover.
+        const m = smooth(clamp01((STAR_START - r) / (STAR_START - STAR_END)));
+        const nearFade = clamp01((r - NEAR) / 0.4);
+        const starA = clamp01((DEPTH_SPAN + NEAR - r) / 0.3) * (1 - smooth(clamp01((m - 0.15) / 0.6)));
+        const zs = os * persp * (0.12 + 0.88 * m);
         const farBlur = Math.min(1.4, r / 4);
 
         const gx = grid.left + (i % grid.cols) * grid.colPitch + grid.size / 2;
@@ -248,14 +274,14 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
         let x = lerp(zx, gx, e);
         let y = lerp(zy, gy, e);
         let s = lerp(zs, gs, e);
-        const baseOpacity = lerp(0.5 + 0.5 * o.depth, 1, e) * lerp(nearFade, 1, e);
+        const baseOpacity = lerp(0.5 + 0.5 * o.depth, 1, e) * lerp(nearFade * m, 1, e);
         const baseBlur = lerp((1 - o.depth) * 3 * farBlur, 0, e);
         let opacity = baseOpacity;
         let blur = baseBlur;
         let rot = 0;
         let z = Math.round(o.depth * 10);
-        let hideMeta = nearFade < 0.3 && e < 0.5;
-        cover.style.pointerEvents = nearFade < 0.3 && e < 0.5 ? 'none' : '';
+        let hideMeta = (nearFade < 0.3 || m < 0.85) && e < 0.5;
+        cover.style.pointerEvents = (nearFade < 0.3 || m < 0.6) && e < 0.5 ? 'none' : '';
 
         if (introOn) {
           // Stacked in the middle, each cover landing a beat after the last, then released
@@ -288,6 +314,15 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
         meta.style.width = `${Math.max(px, 132)}px`;
         meta.style.visibility = hideMeta ? 'hidden' : '';
         meta.style.setProperty('--b', e.toFixed(3));
+
+        const star = starRefs.current.get(o.id);
+        if (star) {
+          const showStar = !introOn && e < 0.02 ? starA : 0;
+          const sp = 5 + 12 * m;
+          star.style.opacity = showStar.toFixed(3);
+          star.style.width = star.style.height = `${sp.toFixed(1)}px`;
+          star.style.transform = `translate3d(${(x - sp / 2).toFixed(1)}px, ${(y - sp / 2).toFixed(1)}px, 0)`;
+        }
       });
 
       raf = requestAnimationFrame(frame);
@@ -340,6 +375,12 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
 
   const isGrid = mode === 'grid';
 
+  const recenter = () => {
+    zoomRef.current.target = 0;
+    panRef.current.tx = 0;
+    panRef.current.ty = 0;
+  };
+
   const nudgeZoom = (d: number) => {
     if (modeRef.current === 'grid' || introPhaseRef.current !== 'done') return;
     const z = zoomRef.current;
@@ -369,34 +410,70 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
       const [a, b] = [...touches.values()];
       return Math.hypot(a.x - b.x, a.y - b.y);
     };
+    // Click-and-drag (or one-finger drag) pans the camera around while zoomed in.
+    let drag: { id: number; sx: number; sy: number; tx: number; ty: number; moved: boolean } | null = null;
+    let swallowClick = false;
     const onDown = (e: PointerEvent) => {
-      if (e.pointerType !== 'touch') return;
-      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (touches.size === 2) {
-        pinchStart = spread();
-        zoomStart = zoomRef.current.target;
+      swallowClick = false;
+      if (e.pointerType === 'touch') {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size === 2) {
+          drag = null;
+          pinchStart = spread();
+          zoomStart = zoomRef.current.target;
+          return;
+        }
       }
+      if (e.button !== 0 || !canZoom() || touches.size > 1) return;
+      if ((e.target as HTMLElement).closest('.stage-top, .stage-zoom, .stage-center, .stage-search-layer')) return;
+      const pan = panRef.current;
+      drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, tx: pan.tx, ty: pan.ty, moved: false };
     };
     const onMoveTouch = (e: PointerEvent) => {
-      if (e.pointerType !== 'touch' || !touches.has(e.pointerId)) return;
-      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (touches.size === 2 && pinchStart > 0 && canZoom()) {
-        const next = zoomStart + Math.log2(spread() / pinchStart) * 1.6;
-        zoomRef.current.target = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next));
+      if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size === 2 && pinchStart > 0 && canZoom()) {
+          const next = zoomStart + Math.log2(spread() / pinchStart) * 1.6;
+          zoomRef.current.target = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next));
+        }
+      }
+      if (drag && drag.id === e.pointerId) {
+        const dx = e.clientX - drag.sx;
+        const dy = e.clientY - drag.sy;
+        if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+        drag.moved = true;
+        el.dataset.drag = '1';
+        panRef.current.tx = drag.tx + dx;
+        panRef.current.ty = drag.ty + dy;
       }
     };
     const onUp = (e: PointerEvent) => {
       touches.delete(e.pointerId);
       pinchStart = 0;
+      if (drag && drag.id === e.pointerId) {
+        swallowClick = drag.moved;
+        drag = null;
+        el.dataset.drag = '0';
+      }
+    };
+    const onClickCapture = (e: MouseEvent) => {
+      if (!swallowClick) return;
+      swallowClick = false;
+      e.preventDefault();
+      e.stopPropagation();
     };
     const onKey = (e: KeyboardEvent) => {
       if (!canZoom() || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
       if (e.key === '+' || e.key === '=') move(0.6);
       else if (e.key === '-' || e.key === '_') move(-0.6);
-      else if (e.key === '0') zoomRef.current.target = 0;
+      else if (e.key === '0') {
+        zoomRef.current.target = 0;
+        panRef.current.tx = panRef.current.ty = 0;
+      }
     };
     el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('click', onClickCapture, true);
     el.addEventListener('pointerdown', onDown);
     window.addEventListener('pointermove', onMoveTouch);
     window.addEventListener('pointerup', onUp);
@@ -404,6 +481,7 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
     window.addEventListener('keydown', onKey);
     return () => {
       el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('click', onClickCapture, true);
       el.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMoveTouch);
       window.removeEventListener('pointerup', onUp);
@@ -431,6 +509,14 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
             const live = currentId === track.id && isPlaying;
             return (
               <div key={o.id}>
+                <div
+                  className="stage-star"
+                  aria-hidden="true"
+                  ref={(el) => {
+                    if (el) starRefs.current.set(o.id, el);
+                    else starRefs.current.delete(o.id);
+                  }}
+                />
                 <div
                   className={cn('stage-item', live && 'is-live')}
                   ref={(el) => {
@@ -492,6 +578,9 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
       </header>
 
       <div className="stage-zoom">
+        <button type="button" className="glass glass-round stage-recenter" onClick={recenter} aria-label="Back to centre" title="Back to centre">
+          <LocateFixed size={17} />
+        </button>
         <button type="button" className="glass glass-round" onClick={() => nudgeZoom(0.8)} aria-label="Zoom in" title="Zoom in">
           <ZoomIn size={17} />
         </button>

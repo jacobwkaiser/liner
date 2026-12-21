@@ -530,6 +530,7 @@
 .space-nebula {
   position: absolute;
   inset: -20%;
+  translate: calc(var(--panx, 0) * 0.06px) calc(var(--pany, 0) * 0.06px);
   scale: calc(1 + var(--zoom, 0) * 0.09);
   will-change: transform;
   animation: space-drift 140s ease-in-out infinite alternate;
@@ -562,6 +563,7 @@
   width: 100%;
   height: 100%;
   scale: calc(1 + var(--zoom, 0) * 0.16);
+  translate: calc(var(--panx, 0) * 0.14px) calc(var(--pany, 0) * 0.14px);
 }
 
 .space-vignette {
@@ -664,4 +666,40 @@
     right: 16px;
     bottom: 16px;
   }
+}
+
+/* a distant track is first just a star */
+.stage-star {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle, #fff 0 22%, rgba(196, 214, 255, 0.6) 38%, rgba(160, 190, 255, 0) 72%);
+  box-shadow: 0 0 14px 3px rgba(170, 195, 255, 0.35);
+  will-change: transform, opacity;
+}
+
+.stage[data-zoomed='1'] .stage-scroll {
+  cursor: grab;
+}
+
+.stage[data-drag='1'],
+.stage[data-drag='1'] * {
+  cursor: grabbing !important;
+}
+
+.stage-recenter {
+  opacity: 0;
+  transform: scale(0.8);
+  pointer-events: none;
+  transition: opacity 400ms var(--ease), transform 400ms var(--ease);
+}
+
+.stage[data-off='1'] .stage-recenter {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
 }
