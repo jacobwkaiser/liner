@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/format';
 import type { LibraryData } from '@/lib/types';
 import { Logo } from '../Logo';
+import { SpaceBackdrop, SpaceGrainOverlay } from './SpaceBackdrop';
 
 type StageViewProps = {
   data: LibraryData;
@@ -314,8 +315,7 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
         if (introPhase === 'play') skipRef.current = true;
       }}
     >
-      <div className="stage-glow" aria-hidden="true" />
-      <div className="stage-grain" aria-hidden="true" />
+      <SpaceBackdrop />
       {introPhase !== 'done' && <ShuffleWord leaving={introPhase === 'fly'} />}
 
       <div className="stage-scroll" ref={scrollRef}>
@@ -365,6 +365,7 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
       </div>
 
       <div className="stage-fade" aria-hidden="true" />
+      <SpaceGrainOverlay />
 
       <header className="stage-top">
         <Logo />

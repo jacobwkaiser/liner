@@ -323,6 +323,8 @@ export default function Workspace() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        // The home screen has its own small search; don't open the old palette on top of it.
+        if (document.querySelector('.stage')) return;
         e.preventDefault();
         setSearchOpen(true);
         return;
