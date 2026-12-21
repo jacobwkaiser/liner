@@ -1,10 +1,11 @@
 'use client';
 
-import { ArrowUpDown, ChevronDown, Mic, Search, Star, Upload, X } from 'lucide-react';
+import { ArrowUpDown, ChevronDown, Plus, Search, Star, Upload, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { formatLongDuration, pluralize, sumDuration } from '@/lib/format';
-import type { LibraryData } from '@/lib/types';
+import { formatLongDuration, pluralize, sumDuration, tracksForProject } from '@/lib/format';
+import type { LibraryData, Track } from '@/lib/types';
 import type { PlayerController } from '@/lib/useAudioPlayer';
+import { ProjectCard } from '../ProjectCard';
 import { TrackTable } from '../TrackTable';
 
 type LibraryViewProps = {
@@ -18,6 +19,11 @@ type LibraryViewProps = {
   onUpload: () => void;
   onRecord: () => void;
   onGoLibrary: () => void;
+  onOpenProject: (projectId: string) => void;
+  onPlayProject: (projectId: string, tracks: Track[]) => void;
+  onShareProject: (projectId: string) => void;
+  onEditProject: (projectId: string) => void;
+  onNewProject: () => void;
 };
 
 type SortKey = 'recent' | 'added' | 'title' | 'plays' | 'duration';
@@ -31,8 +37,12 @@ export function LibraryView({
   onOpenTrack,
   onShareTrack,
   onUpload,
-  onRecord,
   onGoLibrary,
+  onOpenProject,
+  onPlayProject,
+  onShareProject,
+  onEditProject,
+  onNewProject,
 }: LibraryViewProps) {
   const [query, setQuery] = useState('');
   const [projectFilter, setProjectFilter] = useState<string>('all');
@@ -81,6 +91,14 @@ export function LibraryView({
   }, [baseTracks, projectFilter, projectsById, query, sort]);
 
   const isFiltered = query.trim() !== '' || projectFilter !== 'all' || sort !== 'recent';
+  const activeProjects = useMemo(
+    () =>
+      data.projects
+        .filter((p) => !p.deletedAt)
+        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()),
+    [data.projects],
+  );
+
   const clearFilters = () => {
     setQuery('');
     setProjectFilter('all');
@@ -97,6 +115,41 @@ export function LibraryView({
           </p>
         </div>
       </header>
+
+      {mode === 'library' && (
+        <section className="library-section" aria-label="Projects">
+          <div className="section-head">
+            <h2>Projects</h2>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onNewProject}>
+              <Plus size={15} /> New project
+            </button>
+          </div>
+          {activeProjects.length > 0 ? (
+            <div className="project-grid">
+              {activeProjects.map((project) => {
+                const tracks = tracksForProject(data.tracks, project.id);
+                return (
+                  <ProjectCard
+                    key={project.id}
+                    project={project}
+                    tracks={tracks}
+                    folderName={null}
+                    onOpen={() => onOpenProject(project.id)}
+                    onPlayAll={() => onPlayProject(project.id, tracks)}
+                    onShare={() => onShareProject(project.id)}
+                    onEdit={() => onEditProject(project.id)}
+                  />
+                );
+              })}
+            </div>
+          ) : (
+            <p className="muted">No projects yet. Group tracks into one when you are ready.</p>
+          )}
+          <div className="section-head library-tracks-head">
+            <h2>Tracks</h2>
+          </div>
+        </section>
+      )}
 
       <div className="library-toolbar">
         <label className="filter-search">
@@ -131,46 +184,6 @@ export function LibraryView({
             <ChevronDown size={14} />
           </label>
         </div>
-      </div>
-
-      <div className="folder-pills library-filters" role="tablist" aria-label="Filter by project">
-        <button
-          type="button"
-          className={`filter-pill ${projectFilter === 'all' ? 'is-active' : ''}`}
-          onClick={() => setProjectFilter('all')}
-        >
-          All <span>{baseTracks.length}</span>
-        </button>
-        {data.projects
-          .filter((p) => !p.deletedAt)
-          .map((p) => {
-            const count = baseTracks.filter((t) => t.projectId === p.id).length;
-            if (!count) return null;
-            return (
-              <button
-                type="button"
-                key={p.id}
-                className={`filter-pill ${projectFilter === p.id ? 'is-active' : ''}`}
-                onClick={() => setProjectFilter(p.id)}
-              >
-                {p.title} <span>{count}</span>
-              </button>
-            );
-          })}
-        {baseTracks.some((t) => !t.projectId) && (
-          <button
-            type="button"
-            className={`filter-pill ${projectFilter === 'none' ? 'is-active' : ''}`}
-            onClick={() => setProjectFilter('none')}
-          >
-            Singles <span>{baseTracks.filter((t) => !t.projectId).length}</span>
-          </button>
-        )}
-        {isFiltered && (
-          <button type="button" className="filter-clear" onClick={clearFilters}>
-            Clear filters <X size={13} />
-          </button>
-        )}
       </div>
 
       <TrackTable

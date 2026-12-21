@@ -23,7 +23,6 @@ import { ActivityView } from './views/ActivityView';
 import { HomeView } from './views/HomeView';
 import { LibraryView } from './views/LibraryView';
 import { ProjectDetail } from './views/ProjectDetail';
-import { ProjectsView } from './views/ProjectsView';
 import { SharesView } from './views/SharesView';
 import { TrashView } from './views/TrashView';
 
@@ -440,7 +439,7 @@ export default function Workspace() {
 
   let sectionLabel = 'Home';
   if (view === 'library') sectionLabel = 'Library';
-  else if (view === 'projects') sectionLabel = activeFolder ? activeFolder.name : folderFilter === 'none' ? 'Unfiled' : 'Projects';
+  else if (view === 'projects') sectionLabel = 'Library';
   else if (view === 'project') sectionLabel = activeProject?.title ?? 'Project';
   else if (view === 'activity') sectionLabel = 'Activity';
   else if (view === 'starred') sectionLabel = 'Starred';
@@ -456,6 +455,26 @@ export default function Workspace() {
     const projectTracks = list ?? (project ? tracksForProject(data.tracks, project.id) : []);
     if (projectTracks[0]) player.playTrack(projectTracks[0].id, projectTracks.map((t) => t.id));
   };
+
+  const libraryNode = (
+    <LibraryView
+        mode={view === 'starred' ? 'starred' : 'library'}
+        data={data}
+        player={player}
+        onPlayTrack={handlePlayTrack}
+        onToggleFavorite={toggleFavorite}
+        onOpenTrack={openTrack}
+        onShareTrack={shareTrack}
+        onUpload={() => setUploadModal({ key: Date.now() })}
+        onRecord={() => setRecordModal({})}
+        onGoLibrary={() => navigate('library')}
+        onOpenProject={openProject}
+        onPlayProject={(pid, list) => playProject(pid, list)}
+        onShareProject={shareProject}
+        onEditProject={(pid) => setProjectModal({ projectId: pid })}
+        onNewProject={() => openNewProject(null)}
+      />
+  );
 
   let viewNode: React.ReactNode;
   if (view === 'home') {
@@ -475,38 +494,8 @@ export default function Workspace() {
         onRecord={() => setRecordModal({})}
       />
     );
-  } else if (view === 'library' || view === 'starred') {
-    viewNode = (
-      <LibraryView
-        mode={view === 'starred' ? 'starred' : 'library'}
-        data={data}
-        player={player}
-        onPlayTrack={handlePlayTrack}
-        onToggleFavorite={toggleFavorite}
-        onOpenTrack={openTrack}
-        onShareTrack={shareTrack}
-        onUpload={() => setUploadModal({ key: Date.now() })}
-        onRecord={() => setRecordModal({})}
-        onGoLibrary={() => navigate('library')}
-      />
-    );
-  } else if (view === 'projects') {
-    viewNode = (
-      <ProjectsView
-        data={data}
-        folderFilter={folderFilter}
-        folder={activeFolder}
-        onSelectFolder={(fid) => setFolderFilter(fid)}
-        onOpenProject={openProject}
-        onPlayProject={(pid, list) => playProject(pid, list)}
-        onShareProject={shareProject}
-        onEditProject={(pid) => setProjectModal({ projectId: pid })}
-        onNewProject={(fid) => openNewProject(fid)}
-        onNewFolder={() => setFolderModal({})}
-        onEditFolder={(folder) => setFolderModal({ folderId: folder.id })}
-        onDeleteFolder={requestDeleteFolder}
-      />
-    );
+  } else if (view === 'library' || view === 'starred' || view === 'projects') {
+    viewNode = libraryNode;
   } else if (view === 'project' && activeProject) {
     viewNode = (
       <ProjectDetail
@@ -573,22 +562,7 @@ export default function Workspace() {
       />
     );
   } else {
-    viewNode = (
-      <ProjectsView
-        data={data}
-        folderFilter={folderFilter}
-        folder={activeFolder}
-        onSelectFolder={(fid) => setFolderFilter(fid)}
-        onOpenProject={openProject}
-        onPlayProject={(pid, list) => playProject(pid, list)}
-        onShareProject={shareProject}
-        onEditProject={(pid) => setProjectModal({ projectId: pid })}
-        onNewProject={(fid) => openNewProject(fid)}
-        onNewFolder={() => setFolderModal({})}
-        onEditFolder={(folder) => setFolderModal({ folderId: folder.id })}
-        onDeleteFolder={requestDeleteFolder}
-      />
-    );
+    viewNode = libraryNode;
   }
 
   return (
@@ -599,6 +573,7 @@ export default function Workspace() {
         folderFilter={folderFilter}
         open={mobileNavOpen}
         onNavigate={navigate}
+        onOpenProject={openProject}
         onOpenFolder={openFolder}
         onNewFolder={() => setFolderModal({})}
         onUpload={() => setUploadModal({ key: Date.now(), projectId: view === 'project' ? projectId : null })}

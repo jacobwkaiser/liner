@@ -401,7 +401,7 @@ p {
 }
 
 .app-main {
-  margin-left: var(--sidebar-w);
+  margin-left: 0;
   min-width: 0;
 }
 
@@ -436,13 +436,32 @@ p {
   position: fixed;
   inset: 0 auto 0 0;
   width: var(--sidebar-w);
-  background: var(--surface-2);
-  border-right: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 98%, transparent);
+  backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  border-right: 1px solid var(--glass-line);
+  transform: translateX(-100%);
+  transition: transform var(--t-base) var(--ease) 140ms, box-shadow var(--t-base) var(--ease) 140ms;
   display: flex;
   flex-direction: column;
   padding: 22px 16px 16px;
   z-index: 50;
   overflow-y: auto;
+}
+
+.sidebar-edge {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 14px;
+  z-index: 49;
+}
+
+.sidebar-edge:hover + .sidebar,
+.sidebar:hover,
+.sidebar:focus-within {
+  transform: none;
+  box-shadow: var(--shadow-md);
+  transition-delay: 0s;
 }
 
 .sidebar-top {
@@ -577,7 +596,7 @@ p {
 .side-section {
   margin-top: 18px;
   padding-top: 16px;
-  border-top: 1px solid rgba(20, 20, 17, 0.09);
+  border-top: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   gap: 2px;

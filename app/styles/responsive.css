@@ -42,6 +42,10 @@
 }
 
 @media (max-width: 1080px) {
+  .sidebar-edge {
+    display: none;
+  }
+
   .sidebar {
     transform: translateX(-103%);
     transition: transform 0.3s cubic-bezier(0.2, 0.75, 0.2, 1);
