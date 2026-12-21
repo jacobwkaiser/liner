@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/format';
 
 type ModalProps = {
-  eyebrow: string;
+  eyebrow?: string;
   title: ReactNode;
   description?: ReactNode;
   onClose: () => void;
@@ -31,16 +31,15 @@ export function Modal({ eyebrow, title, description, onClose, children, footer, 
   }, [onClose]);
 
   return (
-    <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : eyebrow}>
+    <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : eyebrow ?? 'Dialog'}>
       <button type="button" className="modal-backdrop" onClick={onClose} aria-label="Close dialog" tabIndex={-1} />
       <div className={cn('modal-panel', `modal-${size}`, className)}>
         <div className="modal-head">
           <div className="modal-head-copy">
-            <span className="eyebrow">{eyebrow}</span>
             <h2>{title}</h2>
             {description ? <p>{description}</p> : null}
           </div>
-          <button type="button" className="icon-btn bordered modal-close" onClick={onClose} aria-label="Close">
+          <button type="button" className="icon-btn modal-close" onClick={onClose} aria-label="Close">
             <X size={18} />
           </button>
         </div>

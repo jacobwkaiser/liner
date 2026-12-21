@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle, Check, ImagePlus, Loader2, Music2, Upload, X } from 'lucide-react';
+import { AlertCircle, Check, ImagePlus, Loader2, Upload, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { analyzeAudio } from '@/lib/audio';
 import { apiUpload, errorMessage } from '@/lib/client';
@@ -233,9 +233,7 @@ export function UploadModal({
 
   return (
     <Modal
-      eyebrow="[ add to your studio ]"
-      title="Upload music"
-      description="Drop in demos, masters, or rough voice memos. Everything stays private until you share it."
+      title="Add tracks"
       onClose={onClose}
       size="lg"
       footer={
@@ -243,7 +241,7 @@ export function UploadModal({
           <span className="modal-foot-note">
             {items.length > 0
               ? `${items.length} ${items.length === 1 ? 'file' : 'files'} · ${formatBytes(totalBytes)}`
-              : 'Audio only · up to 150 MB each'}
+              : 'Up to 150 MB each'}
           </span>
           <div className="modal-foot-actions">
             <button type="button" className="btn btn-ghost" onClick={onClose} disabled={uploading}>
@@ -290,9 +288,9 @@ export function UploadModal({
         <span className="upload-drop-icon">
           <Upload size={22} />
         </span>
-        <strong>Drop audio files here</strong>
+        <strong>Drop audio here</strong>
         <span>
-          or <u>browse your files</u> · MP3, WAV, M4A, FLAC, OGG, WebM
+          or <u>browse files</u>
         </span>
         <input
           ref={inputRef}
@@ -330,8 +328,8 @@ export function UploadModal({
       {items.length > 0 && (
         <div className="upload-list">
           <div className="upload-list-head">
-            <span className="eyebrow">[ ready to upload ]</span>
-            {analyzing ? <span className="muted">Reading waveforms…</span> : <span className="muted">Titles and covers are editable</span>}
+            <span className="eyebrow">Ready</span>
+            {analyzing ? <span className="muted">Reading…</span> : null}
           </div>
           {items.map((item) => (
             <div className="upload-item" key={item.id}>
@@ -410,9 +408,9 @@ export function UploadModal({
 
       <div className="form-grid two">
         <label className="field">
-          <span className="field-label">Add to project</span>
+          <span className="field-label">Project</span>
           <select value={projectId} onChange={(e) => handleProjectChange(e.target.value)} disabled={uploading}>
-            <option value="">No project — keep as a single</option>
+            <option value="">None</option>
             {activeProjects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.title}
@@ -423,7 +421,7 @@ export function UploadModal({
         <label className="field">
           <span className="field-label">Folder</span>
           <select value={folderId} onChange={(e) => setFolderId(e.target.value)} disabled={uploading}>
-            <option value="">No folder</option>
+            <option value="">None</option>
             {data.folders.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.name}
@@ -433,9 +431,6 @@ export function UploadModal({
         </label>
       </div>
 
-      <p className="upload-privacy-note">
-        <Music2 size={14} /> Waveforms are read on your device before upload. Your files are stored privately in your studio.
-      </p>
     </Modal>
   );
 }

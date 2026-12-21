@@ -28,7 +28,6 @@ import { SharesView } from './views/SharesView';
 import { TrashView } from './views/TrashView';
 
 type ConfirmState = {
-  eyebrow: string;
   title: string;
   message: string;
   confirmLabel: string;
@@ -170,7 +169,6 @@ export default function Workspace() {
   const requestDeleteShare = useCallback(
     (share: SharePublic) => {
       setConfirm({
-        eyebrow: '[ delete link ]',
         title: 'Delete this share link?',
         message: 'Anyone who opens the link will see that it is no longer available. The music stays safe in your library.',
         confirmLabel: 'Delete link',
@@ -189,7 +187,6 @@ export default function Workspace() {
       const track = data.tracks.find((t) => t.id === trackId && !t.deletedAt);
       if (!track) return;
       setConfirm({
-        eyebrow: '[ move to trash ]',
         title: `Move “${track.title}” to Trash?`,
         message: 'It will leave your library and any share links. You can restore it from Trash whenever you like.',
         confirmLabel: 'Move to Trash',
@@ -206,7 +203,6 @@ export default function Workspace() {
   const requestPurgeTrack = useCallback(
     (track: Track) => {
       setConfirm({
-        eyebrow: '[ delete forever ]',
         title: `Delete “${track.title}” forever?`,
         message: 'This removes the track and every saved version for good. It cannot be undone.',
         confirmLabel: 'Delete forever',
@@ -225,7 +221,6 @@ export default function Workspace() {
       const project = data.projects.find((p) => p.id === id && !p.deletedAt);
       if (!project) return;
       setConfirm({
-        eyebrow: '[ delete project ]',
         title: `Delete “${project.title}”?`,
         message: 'The project is removed for good. Its tracks stay in your library as singles, and its share link stops working.',
         confirmLabel: 'Delete project',
@@ -245,7 +240,6 @@ export default function Workspace() {
   const requestDeleteFolder = useCallback(
     (folder: Folder) => {
       setConfirm({
-        eyebrow: '[ delete folder ]',
         title: `Delete folder “${folder.name}”?`,
         message: 'Projects inside will stay in your library, just without a folder.',
         confirmLabel: 'Delete folder',
@@ -261,7 +255,6 @@ export default function Workspace() {
 
   const requestResetDemo = useCallback(() => {
     setConfirm({
-      eyebrow: '[ reset library ]',
       title: 'Reset the demo library?',
       message: 'This restores the original demo tracks, projects, notes, and share links. Anything you added or changed will be removed.',
       confirmLabel: 'Reset library',
@@ -732,7 +725,6 @@ export default function Workspace() {
 
       {confirm && (
         <Modal
-          eyebrow={confirm.eyebrow}
           title={confirm.title}
           onClose={() => {
             if (!confirmBusy) setConfirm(null);
@@ -740,7 +732,7 @@ export default function Workspace() {
           size="sm"
           footer={
             <>
-              <span className="modal-foot-note">This applies right away</span>
+              <span />
               <div className="modal-foot-actions">
                 <button type="button" className="btn btn-ghost" onClick={() => setConfirm(null)} disabled={confirmBusy}>
                   Cancel

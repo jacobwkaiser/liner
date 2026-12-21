@@ -228,8 +228,7 @@ export function TrackDrawer({
       <button type="button" className="drawer-scrim" onClick={onClose} aria-label="Close track details" tabIndex={-1} />
       <aside className="track-drawer" role="dialog" aria-modal="true" aria-label={`Details for ${track.title}`}>
         <div className="drawer-head">
-          <span className="eyebrow">[ track details ]</span>
-          <button type="button" className="icon-btn bordered" onClick={onClose} aria-label="Close">
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
             <X size={18} />
           </button>
         </div>
@@ -238,7 +237,6 @@ export function TrackDrawer({
           <div className="drawer-hero">
             <img src={track.artwork} alt="" className="drawer-cover" />
             <div className="drawer-hero-copy">
-              <span className="eyebrow">[ {project ? `from ${project.title}` : 'single'} · v{track.version} ]</span>
               <h2>{track.title}</h2>
               <div className="drawer-hero-meta">
                 {project ? (
@@ -252,7 +250,7 @@ export function TrackDrawer({
                     {project.title} <ArrowUpRight size={12} />
                   </button>
                 ) : (
-                  <span className="muted">Loose track</span>
+                  <span className="muted">Single</span>
                 )}
                 <span className="dot-sep">·</span>
                 <span>{formatDate(track.createdAt)}</span>
@@ -260,7 +258,7 @@ export function TrackDrawer({
               <div className="drawer-hero-actions">
                 <button type="button" className="btn btn-primary btn-sm" onClick={handlePlay}>
                   {isPlayingThis ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
-                  {isPlayingThis ? 'Pause' : isCurrent ? 'Resume' : 'Play track'}
+                  {isPlayingThis ? 'Pause' : isCurrent ? 'Resume' : 'Play'}
                 </button>
                 <button type="button" className="btn btn-outline btn-sm" onClick={() => onShare(track.id)}>
                   <Link2 size={14} /> Share
@@ -308,7 +306,7 @@ export function TrackDrawer({
 
           <section className="drawer-section">
             <div className="drawer-section-head">
-              <span className="eyebrow">[ details ]</span>
+              <span className="eyebrow">Details</span>
             </div>
             <div className="drawer-form">
               <label className="drawer-field full">
@@ -405,8 +403,8 @@ export function TrackDrawer({
           <section className="drawer-section">
             <div className="drawer-section-head">
               <div>
-                <span className="eyebrow">[ studio notes ]</span>
-                <p>Only you can see these. They never appear on share links.</p>
+                <span className="eyebrow">Studio notes</span>
+                <p>Private. Never shown on share links.</p>
               </div>
               {notesDirty && <span className="unsaved-dot">Unsaved</span>}
             </div>
@@ -435,8 +433,8 @@ export function TrackDrawer({
           <section className="drawer-section">
             <div className="drawer-section-head">
               <div>
-                <span className="eyebrow">[ version history ]</span>
-                <p>{track.versions.length === 1 ? 'One version so far.' : `${track.versions.length} versions saved. Earlier takes never get lost.`}</p>
+                <span className="eyebrow">Version history</span>
+                <p>{track.versions.length === 1 ? 'One version' : `${track.versions.length} versions`}</p>
               </div>
             </div>
             <div className="version-list">
@@ -554,7 +552,7 @@ export function TrackDrawer({
 
           <section className="drawer-section">
             <div className="drawer-section-head">
-              <span className="eyebrow">[ sharing ]</span>
+              <span className="eyebrow">Sharing</span>
             </div>
             {activeShare ? (
               <div className="drawer-share-card is-live">
@@ -573,8 +571,8 @@ export function TrackDrawer({
             ) : (
               <div className="drawer-share-card">
                 <div>
-                  <strong>Private by default</strong>
-                  <small>Only you can hear this track until you create a share link.</small>
+                  <strong>Private</strong>
+                  <small>Only you can hear this until you share it.</small>
                 </div>
                 <button type="button" className="btn btn-outline btn-sm" onClick={() => onShare(track.id)}>
                   <Link2 size={14} /> Create link
