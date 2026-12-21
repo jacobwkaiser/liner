@@ -120,7 +120,7 @@ export function SpaceBackdrop() {
       <svg className="space-defs" width="0" height="0" focusable="false">
         <filter id="space-warp" x="-10%" y="-10%" width="120%" height="120%">
           <feTurbulence type="fractalNoise" baseFrequency="0.0045 0.0085" numOctaves="3" seed="11" result="noise" />
-          <feDisplacementMap in="SourceGraphic" in2="noise" scale="240" xChannelSelector="R" yChannelSelector="G" />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale="130" xChannelSelector="R" yChannelSelector="G" />
         </filter>
       </svg>
       <div className="space-nebula">
@@ -128,13 +128,19 @@ export function SpaceBackdrop() {
       </div>
       <canvas ref={canvasRef} className="space-stars" />
       <div className="space-vignette" />
-      <div className="space-grain space-grain-light" />
-      <div className="space-grain space-grain-dark" />
+      <div className="space-grain-mask">
+        <div className="space-grain space-grain-light" />
+        <div className="space-grain space-grain-dark" />
+      </div>
     </div>
   );
 }
 
 /** A thin layer of grain over everything, covers included, so the whole screen feels like film. */
 export function SpaceGrainOverlay() {
-  return <div className="space-grain-top" aria-hidden="true" />;
+  return (
+    <div className="space-grain-mask is-top" aria-hidden="true">
+      <div className="space-grain-top" />
+    </div>
+  );
 }

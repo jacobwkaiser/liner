@@ -1,6 +1,6 @@
 'use client';
 
-import { LayoutGrid, Orbit, Pause, Play, Plus, Search } from 'lucide-react';
+import { LayoutGrid, Orbit, Pause, Play, Plus, Search, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/format';
 import type { LibraryData } from '@/lib/types';
@@ -20,6 +20,10 @@ const BASE = 144; // every cover is laid out at this size, then scaled
 const FLIGHT_MS = 1100;
 
 // Intro timeline, in ms: text shuffles, covers stack up in the middle, then fly out to float.
+const ZOOM_MIN = -2;
+const ZOOM_MAX = 40;
+const NEAR = 0.22;
+const DEPTH_SPAN = 4;
 const INTRO = { stackAt: 1100, pop: 280, hold: 320, fly: 1150, spread: 350 };
 let introPlayed = false; // play once per page load, not every time you come back home
 
@@ -100,6 +104,12 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
       : 'play',
   );
   const skipRef = useRef(false);
+  const stageRef = useRef<HTMLDivElement>(null);
+  // Camera position along the way in: 0 = the resting view, up to ZOOM_MAX = deep into the back.
+  const zoomRef = useRef({ target: 0, cur: 0 });
+  const introPhaseRef = useRef(introPhase);
+  introPhaseRef.current = introPhase;
+  const searchOpenRef = useRef(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -109,6 +119,7 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
   const metaRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  searchOpenRef.current = searchOpen;
 
   const tracks = useMemo(() => data.tracks.filter((t) => !t.deletedAt), [data.tracks]);
   const projectNames = useMemo(() => new Map(data.projects.map((p) => [p.id, p.title])), [data.projects]);
@@ -167,6 +178,11 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
       pointer.y += (pointer.ty - pointer.y) * 0.04;
       const time = reduce ? 0 : (now - start) / 1000;
 
+      const zoom = zoomRef.current;
+      if (modeRef.current === 'grid' || introOn) zoom.target = 0;
+      zoom.cur = reduce ? zoom.target : zoom.cur + (zoom.target - zoom.cur) * (1 - Math.exp(-dt / 130));
+      scroller.parentElement?.style.setProperty('--zoom', zoom.cur.toFixed(3));
+
       let t = 0;
       if (introOn) {
         if (skipRef.current) {
@@ -211,19 +227,35 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
         const oy = cy + Math.sin(a) * o.ry * h + Math.sin(time * 0.35 + o.phase) * o.bob + pointer.y * par;
         const os = o.size / BASE;
 
+        // Dolly toward the scene: far covers grow slowly, near ones rush past and fade out.
+        const dist = 1 + (1 - o.depth) * 3;
+        const zEff = zoom.cur * (1 - e);
+        // Endless tunnel: a cover that passes the camera fades out and returns far in the back.
+        const r = ((((dist - zEff - NEAR) % DEPTH_SPAN) + DEPTH_SPAN) % DEPTH_SPAN) + NEAR;
+        const persp = Math.min(12, dist / r);
+        // Size grows fully with the approach, but spacing only a little, so the back tracks
+        // swell into view instead of sliding off the edges.
+        const spread = 1 + (persp - 1) * 0.4;
+        const zx = cx + (ox - cx) * spread;
+        const zy = cy + (oy - cy) * spread;
+        const zs = os * persp;
+        const nearFade = clamp01((r - NEAR) / 0.4) * clamp01((DEPTH_SPAN + NEAR - r) / 0.7);
+        const farBlur = Math.min(1.4, r / 4);
+
         const gx = grid.left + (i % grid.cols) * grid.colPitch + grid.size / 2;
         const gy = grid.top + Math.floor(i / grid.cols) * grid.rowPitch + grid.size / 2;
 
-        let x = lerp(ox, gx, e);
-        let y = lerp(oy, gy, e);
-        let s = lerp(os, gs, e);
-        const baseOpacity = lerp(0.5 + 0.5 * o.depth, 1, e);
-        const baseBlur = lerp((1 - o.depth) * 3, 0, e);
+        let x = lerp(zx, gx, e);
+        let y = lerp(zy, gy, e);
+        let s = lerp(zs, gs, e);
+        const baseOpacity = lerp(0.5 + 0.5 * o.depth, 1, e) * lerp(nearFade, 1, e);
+        const baseBlur = lerp((1 - o.depth) * 3 * farBlur, 0, e);
         let opacity = baseOpacity;
         let blur = baseBlur;
         let rot = 0;
         let z = Math.round(o.depth * 10);
-        let hideMeta = false;
+        let hideMeta = nearFade < 0.3 && e < 0.5;
+        cover.style.pointerEvents = nearFade < 0.3 && e < 0.5 ? 'none' : '';
 
         if (introOn) {
           // Stacked in the middle, each cover landing a beat after the last, then released
@@ -242,7 +274,7 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
           opacity = lerp(appear, baseOpacity, f);
           blur = lerp(0, baseBlur, f);
           if (f < 0.02) z = 100 + i;
-          hideMeta = f < 0.9;
+          hideMeta = hideMeta || f < 0.9;
         }
         const px = s * BASE;
 
@@ -308,8 +340,81 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
 
   const isGrid = mode === 'grid';
 
+  const nudgeZoom = (d: number) => {
+    if (modeRef.current === 'grid' || introPhaseRef.current !== 'done') return;
+    const z = zoomRef.current;
+    z.target = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z.target + d));
+  };
+
+  // Scroll wheel, trackpad pinch, two-finger touch pinch and the +/- keys all move the camera.
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const canZoom = () => modeRef.current !== 'grid' && introPhaseRef.current === 'done' && !searchOpenRef.current;
+    const move = (d: number) => {
+      const z = zoomRef.current;
+      z.target = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z.target + d));
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (!canZoom()) return;
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : 1;
+      // a trackpad pinch arrives as ctrl+wheel with small deltas, so it gets a stronger gain
+      move((-e.deltaY * unit * (e.ctrlKey ? 0.012 : 0.0028)));
+    };
+    const touches = new Map<number, { x: number; y: number }>();
+    let pinchStart = 0;
+    let zoomStart = 0;
+    const spread = () => {
+      const [a, b] = [...touches.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2) {
+        pinchStart = spread();
+        zoomStart = zoomRef.current.target;
+      }
+    };
+    const onMoveTouch = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' || !touches.has(e.pointerId)) return;
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2 && pinchStart > 0 && canZoom()) {
+        const next = zoomStart + Math.log2(spread() / pinchStart) * 1.6;
+        zoomRef.current.target = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next));
+      }
+    };
+    const onUp = (e: PointerEvent) => {
+      touches.delete(e.pointerId);
+      pinchStart = 0;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (!canZoom() || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
+      if (e.key === '+' || e.key === '=') move(0.6);
+      else if (e.key === '-' || e.key === '_') move(-0.6);
+      else if (e.key === '0') zoomRef.current.target = 0;
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMoveTouch);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMoveTouch);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
   return (
     <div
+      ref={stageRef}
       className={cn('stage', isGrid && 'is-grid', introPhase !== 'done' && 'is-intro', introPhase === 'play' && 'is-intro-play')}
       onPointerDown={() => {
         if (introPhase === 'play') skipRef.current = true;
@@ -385,6 +490,15 @@ export function StageView({ data, currentId, isPlaying, onAddTrack, onOpenTrack,
           </button>
         </div>
       </header>
+
+      <div className="stage-zoom">
+        <button type="button" className="glass glass-round" onClick={() => nudgeZoom(0.8)} aria-label="Zoom in" title="Zoom in">
+          <ZoomIn size={17} />
+        </button>
+        <button type="button" className="glass glass-round" onClick={() => nudgeZoom(-0.8)} aria-label="Zoom out" title="Zoom out">
+          <ZoomOut size={17} />
+        </button>
+      </div>
 
       <div className="stage-center">
         <button type="button" className="glass glass-round stage-add" onClick={onAddTrack} aria-label="Add track">
