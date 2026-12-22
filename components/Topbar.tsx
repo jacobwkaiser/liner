@@ -1,26 +1,19 @@
 'use client';
 
-import { Bell, Menu, Mic, Plus, Search } from 'lucide-react';
+import { Menu, Mic, Plus, Search } from 'lucide-react';
+import { memo } from 'react';
 
 type TopbarProps = {
   sectionLabel: string;
-  unreadCount: number;
+  unreadCount?: number;
   onMenu: () => void;
   onOpenSearch: () => void;
   onUpload: () => void;
   onRecord: () => void;
-  onOpenActivity: () => void;
+  onOpenActivity?: () => void;
 };
 
-export function Topbar({
-  sectionLabel,
-  unreadCount,
-  onMenu,
-  onOpenSearch,
-  onUpload,
-  onRecord,
-  onOpenActivity,
-}: TopbarProps) {
+export const Topbar = memo(function Topbar({ sectionLabel, onMenu, onOpenSearch, onUpload, onRecord }: TopbarProps) {
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -28,8 +21,6 @@ export function Topbar({
           <Menu size={20} />
         </button>
         <div className="crumbs">
-          <span className="crumb-root">Maya&apos;s studio</span>
-          <span className="crumb-sep">/</span>
           <span className="crumb-here">{sectionLabel}</span>
         </div>
       </div>
@@ -37,8 +28,7 @@ export function Topbar({
       <div className="topbar-actions">
         <button type="button" className="search-trigger" onClick={onOpenSearch}>
           <Search size={16} />
-          <span>Search your library</span>
-          <kbd>⌘K</kbd>
+          <span>Search</span>
         </button>
         <button type="button" className="icon-btn topbar-search-mobile" onClick={onOpenSearch} aria-label="Search">
           <Search size={19} />
@@ -57,11 +47,7 @@ export function Topbar({
           <Plus size={17} />
           <span>Upload</span>
         </button>
-        <button type="button" className="icon-btn bell-btn" onClick={onOpenActivity} aria-label="Open activity">
-          <Bell size={18} />
-          {unreadCount > 0 && <i className="bell-dot">{unreadCount > 9 ? '9+' : unreadCount}</i>}
-        </button>
       </div>
     </header>
   );
-}
+});

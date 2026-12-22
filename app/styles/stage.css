@@ -1,0 +1,3416 @@
+/*
+  Stage: the home screen. One button in the middle, your tracks floating around it.
+  Inspired by the calm, depth-of-field feel of skylrk.com. Colours come from liner tokens.
+*/
+
+.stage {
+  /* The home screen is always night, whatever the system theme: re-point the tokens. */
+  color-scheme: dark;
+  --stage-bg: #04050b;
+  --stage-left: 26px;
+  --stage-top: 22px;
+  --ink: #f7f6f3;
+  --ink-2: rgba(247, 246, 243, 0.78);
+  --muted: rgba(247, 246, 243, 0.6);
+  --muted-2: rgba(247, 246, 243, 0.4);
+  --line: rgba(247, 246, 243, 0.1);
+  --line-strong: rgba(247, 246, 243, 0.2);
+  --surface: #14141b;
+  --surface-2: #1d1d26;
+  --on-ink: #0b0b0d;
+  --accent: #4d82ff;
+  --accent-soft: rgba(77, 130, 255, 0.18);
+  --glass-bg: rgba(34, 34, 52, 0.46);
+  --glass-hi: rgba(255, 255, 255, 0.24);
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  background: var(--stage-bg);
+  transition: background-color 900ms var(--ease);
+  color: var(--ink);
+}
+
+/* frosted glass controls */
+.glass {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  background: var(--glass-bg);
+  backdrop-filter: blur(24px) saturate(1.5);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  box-shadow:
+    inset 0 0 0 0.5px var(--glass-hi),
+    inset 0 1.2px 0 var(--glass-hi),
+    0 1px 2px rgba(11, 11, 13, 0.06),
+    0 8px 24px -8px rgba(11, 11, 13, 0.18);
+  transition: transform var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease);
+}
+
+.glass:hover {
+  transform: scale(1.06);
+}
+
+.glass:active {
+  transform: scale(0.97);
+  transition-duration: var(--t-fast);
+}
+
+.glass-round {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+}
+
+.stage-top {
+  position: absolute;
+  inset: var(--stage-top) var(--stage-left) auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 20;
+}
+
+.stage-tools {
+  display: flex;
+  gap: 10px;
+}
+
+.stage-top .logo-img {
+  height: 32px;
+}
+
+.stage-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  transition: top 700ms var(--ease);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  z-index: 15;
+}
+
+.glass-round.stage-add {
+  width: 96px;
+  height: 96px;
+  gap: 8px;
+  animation: stage-breathe 6s var(--ease) infinite;
+  transition: width 700ms var(--ease), height 700ms var(--ease), border-radius 700ms var(--ease),
+    transform var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease);
+}
+
+.stage-add-text {
+  display: none;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.is-grid .stage-center {
+  top: calc(100% - 52px);
+}
+
+.is-grid .glass-round.stage-add {
+  width: 112px;
+  height: 46px;
+  border-radius: 999px;
+  animation: none;
+}
+
+.is-grid .stage-add-text {
+  display: inline;
+}
+
+.is-grid .stage-add-label {
+  opacity: 0;
+  height: 0;
+  margin-top: -14px;
+}
+
+.stage-add:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 5px;
+}
+
+.stage-add-label {
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--ink-2);
+  transition: opacity var(--t-base) var(--ease);
+}
+
+@keyframes stage-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.035);
+  }
+}
+
+/* scrolling field that holds every cover */
+/* its own layer: covers sort among themselves and the sun, always under the header */
+.stage-scroll {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  overflow: hidden;
+  scrollbar-width: none;
+}
+
+.stage-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.is-grid .stage-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.stage-canvas {
+  position: relative;
+  width: 100%;
+  min-height: 100%;
+}
+
+/* soft edge where the grid slides under the header */
+.stage-fade {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 108px;
+  z-index: 18;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(to bottom, var(--stage-bg) 20%, transparent);
+  transition: opacity 500ms var(--ease);
+}
+
+.is-grid .stage-fade {
+  opacity: 0.92;
+}
+
+/* a cover: sized once, then moved and scaled by the animation loop */
+.stage-item {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 144px;
+  height: 144px;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+
+.stage-cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.stage-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  box-shadow: 0 10px 30px -12px rgba(11, 11, 13, 0.45);
+  transition: transform var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease), border-radius var(--t-base) var(--ease);
+}
+
+/* planet shape + coloured halo come from each system's own look */
+.stage-item[data-shape='rounded'] .stage-cover img {
+  border-radius: 18%;
+}
+
+.stage-item[data-shape='circle'] .stage-cover img {
+  border-radius: 50%;
+}
+
+.stage-item[data-halo='1'] .stage-cover img {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 0 36px 8px color-mix(in srgb, var(--halo-color, #ff9a3c) 34%, transparent),
+    0 10px 30px -12px rgba(0, 0, 0, 0.5);
+}
+
+.stage-item:hover {
+  z-index: 9000 !important;
+}
+
+.stage-cover:hover img,
+.stage-cover:focus-visible img {
+  transform: scale(1.06);
+}
+
+.stage-cover:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+
+/* small black play button, only in grid view */
+.stage-play {
+  position: absolute;
+  right: -8px;
+  bottom: -8px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f7f6f3;
+  color: #0b0b0d;
+  box-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.55);
+  opacity: clamp(0, calc((var(--b, 0) - 0.6) * 2.5), 1);
+  pointer-events: none;
+  transition: transform var(--t-base) var(--ease);
+}
+
+.is-grid .stage-play {
+  pointer-events: auto;
+}
+
+.stage-play:hover {
+  transform: scale(1.08);
+}
+
+.stage-play:active {
+  transform: scale(0.95);
+}
+
+.stage-play:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* title under each cover: always in grid view, on hover while floating */
+.stage-meta {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  pointer-events: none;
+  opacity: clamp(0, calc((var(--b, 0) - 0.6) * 2.5), 1);
+  transition: opacity var(--t-base) var(--ease);
+}
+
+.stage-item:hover + .stage-meta,
+.stage-item:focus-within + .stage-meta {
+  opacity: 1;
+  z-index: 9001 !important;
+}
+
+.stage-meta strong {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.stage-meta span {
+  font-size: 14px;
+  line-height: 1.25;
+  color: var(--muted);
+}
+
+/* pop-up search in the middle of the screen */
+.stage-search-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--stage-bg) 62%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: stage-fade-in var(--t-base) var(--ease) both;
+}
+
+.stage-search.glass {
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  width: min(440px, 100%);
+  max-height: min(70vh, 460px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  overflow: hidden;
+  align-items: stretch;
+  justify-content: flex-start;
+  animation: stage-pop-in 260ms var(--ease) both;
+}
+
+.stage-search.glass:hover {
+  transform: none;
+}
+
+.stage-search-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  color: var(--muted);
+}
+
+.stage-search-field input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 17px;
+  color: var(--ink);
+}
+
+.stage-search-field input::placeholder {
+  color: var(--muted-2);
+}
+
+.stage-search-results {
+  list-style: none;
+  margin: 0;
+  padding: 6px 8px 8px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+
+.stage-search-results button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 14px;
+  text-align: left;
+  transition: background-color var(--t-fast) ease;
+}
+
+.stage-search-results button:hover,
+.stage-search-results button:focus-visible {
+  background: var(--accent-soft);
+}
+
+.stage-search-results img {
+  width: 40px;
+  height: 40px;
+  border-radius: 0;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.stage-search-results span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stage-search-results strong {
+  font-size: 15px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-search-results small {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.stage-search-empty {
+  padding: 18px 12px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+@keyframes stage-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes stage-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+}
+
+.is-grid .stage-glow {
+  opacity: 0.45;
+}
+
+@media (max-width: 700px) {
+  .stage {
+    --stage-left: 16px;
+    --stage-top: 16px;
+  }
+
+  .glass-round.stage-add {
+    width: 84px;
+    height: 84px;
+  }
+
+  .is-grid .glass-round.stage-add {
+    width: 104px;
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-round.stage-add {
+    animation: none;
+  }
+
+  .stage-search.glass,
+  .stage-search-layer {
+    animation: none;
+  }
+}
+
+/* Intro: the name shuffles, covers stack up over it, then fly out to float */
+.stage-intro-word {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: clamp(250px, 36vw, 480px);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 500ms ease;
+}
+
+/* the scrambling letters, then the logo takes their place */
+.stage-intro-text,
+.stage-intro-logo {
+  grid-area: 1 / 1;
+  transition: opacity 520ms var(--ease), transform 1700ms var(--ease), filter 520ms var(--ease);
+}
+
+.stage-intro-text {
+  font-size: clamp(76px, 13vw, 190px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.stage-intro-logo {
+  width: 100%;
+  height: auto;
+  opacity: 0;
+  filter: blur(6px);
+}
+
+.stage-intro-word.is-resolved .stage-intro-text {
+  opacity: 0;
+  filter: blur(6px);
+}
+
+.stage-intro-word.is-resolved .stage-intro-logo {
+  opacity: 1;
+  filter: none;
+}
+
+.stage-intro-word.is-stacking .stage-intro-logo {
+  transform: scale(1.05);
+}
+
+.stage-intro-word.is-leaving {
+  opacity: 0;
+}
+
+.stage .stage-top,
+.stage .stage-fade {
+  transition: opacity 900ms var(--ease);
+}
+
+.stage .stage-center {
+  transition: top 700ms var(--ease), opacity 900ms var(--ease);
+}
+
+.stage.is-intro-play .stage-top,
+.stage.is-intro-play .stage-center,
+.stage.is-intro-play .stage-fade {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage.is-intro .stage-item {
+  pointer-events: none;
+}
+
+
+/* Space: stars, a warped nebula, vignette and heavy grain behind everything.
+   The wrapper fades in when the sky changes, e.g. when you visit a friend's orbit. */
+.stage-sky {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  animation: sky-in 900ms var(--ease) both;
+}
+
+@keyframes sky-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-sky {
+    animation: none;
+  }
+}
+
+.space {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background-color: var(--space-bg, var(--stage-bg));
+  background-image: radial-gradient(ellipse at 50% 120%, #0c0f24 0%, transparent 60%);
+  transition: background-color 900ms var(--ease);
+}
+
+.space-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.space-nebula {
+  position: absolute;
+  inset: -20%;
+  translate: calc(var(--panx, 0) * 0.06px) calc(var(--pany, 0) * 0.06px);
+  scale: calc(1 + var(--zoom, 0) * 0.09);
+  will-change: transform;
+  animation: space-drift 140s ease-in-out infinite alternate;
+}
+
+.space-nebula-inner {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 46% 38% at 26% 30%, rgba(112, 56, 255, 0.85), transparent 72%),
+    radial-gradient(ellipse 40% 34% at 76% 64%, rgba(22, 100, 255, 0.72), transparent 72%),
+    radial-gradient(ellipse 34% 28% at 56% 88%, rgba(240, 44, 140, 0.5), transparent 72%),
+    radial-gradient(ellipse 28% 24% at 86% 20%, rgba(30, 190, 230, 0.4), transparent 72%),
+    radial-gradient(ellipse 30% 26% at 14% 78%, rgba(80, 36, 200, 0.5), transparent 72%);
+}
+
+@keyframes space-drift {
+  from {
+    transform: translate3d(-2%, -1%, 0) rotate(-3deg) scale(1);
+  }
+  to {
+    transform: translate3d(2%, 1.5%, 0) rotate(3deg) scale(1.08);
+  }
+}
+
+.space-stars {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  scale: calc(1 + var(--zoom, 0) * 0.16);
+  translate: calc(var(--panx, 0) * 0.14px) calc(var(--pany, 0) * 0.14px);
+}
+
+.space-vignette {
+  position: absolute;
+  inset: 0;
+  opacity: var(--vignette, 1);
+  background: radial-gradient(ellipse at 50% 50%, transparent 36%, rgba(2, 3, 8, 0.78) 100%);
+}
+
+/* grain is densest in a soft circle around the centre button and gone by the screen edge */
+.space-grain-mask {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(ellipse 54% 62% at 50% 48%, #000 0%, rgba(0, 0, 0, 0.9) 14%, rgba(0, 0, 0, 0.4) 46%, transparent 100%);
+  mask-image: radial-gradient(ellipse 54% 62% at 50% 48%, #000 0%, rgba(0, 0, 0, 0.9) 14%, rgba(0, 0, 0, 0.4) 46%, transparent 100%);
+}
+
+.space-grain-mask.is-top {
+  z-index: 300;
+}
+
+/* grain: light specks and dark specks, jittering like film */
+.space-grain,
+.space-grain-top {
+  position: absolute;
+  inset: -20%;
+  width: 140%;
+  height: 140%;
+  pointer-events: none;
+  animation: grain-jitter 0.9s steps(1) infinite;
+}
+
+.space-grain-light {
+  opacity: calc(0.7 * var(--grain, 1));
+  background-size: 240px 240px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 3 3 3 0 -4.65'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.space-grain-dark {
+  opacity: calc(0.62 * var(--grain, 1));
+  background-size: 190px 190px;
+  animation-duration: 1.3s;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='190' height='190'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='2' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 3 3 0 -4.55'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* a lighter pass over the covers and controls too. It stays still so the layer
+   above the whole screen does not have to be redrawn as the film jitters. */
+.space-grain-top {
+  animation: none;
+  opacity: calc(0.34 * var(--grain, 1));
+  background-size: 220px 220px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' seed='21' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 3 3 3 0 -4.8'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes grain-jitter {
+  0% { transform: translate(0, 0); }
+  12% { transform: translate(-6%, -9%); }
+  25% { transform: translate(-14%, 5%); }
+  37% { transform: translate(8%, -14%); }
+  50% { transform: translate(-4%, 14%); }
+  62% { transform: translate(-12%, 6%); }
+  75% { transform: translate(12%, 0); }
+  87% { transform: translate(2%, 10%); }
+  100% { transform: translate(0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .space-nebula,
+  .space-grain,
+  .space-grain-top {
+    animation: none;
+  }
+}
+
+
+/* Zoom controls: scroll, pinch or these buttons move the camera toward the back tracks */
+.stage-zoom {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: opacity 600ms var(--ease);
+}
+
+
+.stage.is-grid .stage-zoom,
+.stage.is-intro-play .stage-zoom {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* One finger turns the camera and two fingers zoom it. Set this on every part of the
+   floating field so mobile browsers never scroll the page or zoom the page instead. */
+.stage:not(.is-grid) .stage-scroll,
+.stage:not(.is-grid) .stage-scroll * {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.stage:not(.is-grid) .stage-scroll {
+  overscroll-behavior: none;
+}
+
+@media (max-width: 700px) {
+  .stage-zoom {
+    right: 16px;
+    bottom: 16px;
+  }
+}
+
+/* a distant track is first just a star */
+.stage-star {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle, #fff 0 22%, rgba(196, 214, 255, 0.6) 38%, rgba(160, 190, 255, 0) 72%);
+  box-shadow: 0 0 14px 3px rgba(170, 195, 255, 0.35);
+  will-change: transform, opacity;
+}
+
+.stage:not(.is-grid) .stage-scroll {
+  cursor: grab;
+}
+
+.stage[data-drag='1'],
+.stage[data-drag='1'] * {
+  cursor: grabbing !important;
+}
+
+.stage-recenter {
+  opacity: 0;
+  transform: scale(0.8);
+  pointer-events: none;
+  transition: opacity 400ms var(--ease), transform 400ms var(--ease);
+}
+
+.stage[data-off='1'] .stage-recenter {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+/* The sun: the Add track button, at the middle of the orbits */
+.stage:not(.is-grid) .stage-center {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage-rings {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  transition: opacity 600ms var(--ease);
+}
+
+/* colour, weight and dash pattern are set on each path from its system's own look */
+.stage-rings path {
+  fill: none;
+  stroke: var(--ring-color, #d6e0ff);
+  stroke-opacity: var(--ring-opacity, 0.16);
+  stroke-width: var(--ring-width, 1px);
+  stroke-linecap: round;
+}
+
+/* titles follow each system's own look, and stay readable during the tour */
+.stage:not(.is-touring) .stage-meta[data-labels='0'],
+.stage:not(.is-touring) .stage-sun-wrap[data-labels='0'] .stage-sun-label {
+  opacity: 0 !important;
+}
+
+.stage-sun-wrap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 120px;
+  height: 120px;
+  transform-origin: 50% 50%;
+  will-change: transform;
+  transition: opacity 900ms var(--ease);
+}
+
+.stage.is-grid .stage-sun-wrap,
+.stage.is-intro-play .stage-sun-wrap {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage-sun {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  color: rgba(84, 30, 6, 0.74);
+  opacity: var(--vis, 1);
+  background: radial-gradient(
+    circle at 36% 32%,
+    var(--s0, #fffbe8) 0%,
+    var(--s1, #ffe48c) 20%,
+    var(--s2, #ffb347) 46%,
+    var(--s3, #ff7a2a) 72%,
+    var(--s4, #d8431a) 100%
+  );
+  box-shadow: var(
+    --sun-shadow,
+    inset -10px -12px 26px rgba(var(--shade, 150, 40, 10), 0.55),
+    inset 6px 8px 18px rgba(255, 255, 240, 0.55),
+    0 0 34px 10px rgba(var(--glow, 255, 166, 64), 0.55),
+    0 0 110px 36px rgba(var(--glow, 255, 130, 50), 0.3),
+    0 0 260px 100px rgba(var(--glow, 255, 100, 40), 0.15)
+  );
+  transition: filter var(--t-base) var(--ease);
+}
+
+/* churning surface: a soft plasma layer the stage turns with the camera */
+.stage-sun-plasma {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 30% 28%, rgba(255, 255, 255, 0.34) 0%, transparent 22%),
+    radial-gradient(circle at 68% 58%, rgba(255, 190, 110, 0.3) 0%, transparent 26%),
+    radial-gradient(circle at 44% 78%, rgba(255, 255, 230, 0.26) 0%, transparent 20%),
+    conic-gradient(
+      from 0deg,
+      rgba(255, 255, 255, 0),
+      rgba(255, 244, 190, 0.42),
+      rgba(255, 255, 255, 0) 30%,
+      rgba(255, 150, 60, 0.4) 55%,
+      rgba(255, 255, 255, 0) 80%,
+      rgba(255, 244, 190, 0.34)
+    );
+  z-index: 1;
+  mix-blend-mode: soft-light;
+  filter: blur(4px);
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+/* breathing corona */
+.stage-sun::after {
+  content: '';
+  position: absolute;
+  inset: -45%;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle, transparent 43%, rgba(255, 255, 255, 0.15) 47%, rgba(255, 255, 255, 0) 53%),
+    radial-gradient(circle, rgba(var(--glow, 255, 176, 80), 0.48) 0%, rgba(var(--glow, 255, 176, 80), 0.25) 28%, rgba(var(--glow, 255, 120, 50), 0.1) 48%, transparent 68%);
+  filter: blur(0.6px);
+  animation: sun-breathe 6s ease-in-out infinite;
+  animation-duration: var(--corona-dur, 6s);
+}
+
+/* second churn layer: bright flecks and fine plasma streaks drifting the other way */
+.stage-sun-churn {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 26% 32%, rgba(255, 255, 255, 0.32) 0 2%, transparent 8%),
+    radial-gradient(circle at 62% 23%, rgba(255, 250, 220, 0.28) 0 1.5%, transparent 7%),
+    radial-gradient(circle at 74% 62%, rgba(255, 235, 190, 0.24) 0 2.2%, transparent 9%),
+    radial-gradient(circle at 40% 72%, rgba(255, 255, 255, 0.22) 0 1.6%, transparent 8%),
+    repeating-conic-gradient(
+      from 18deg,
+      rgba(255, 255, 255, 0) 0deg 20deg,
+      rgba(255, 255, 255, 0.16) 24deg 27deg,
+      rgba(255, 255, 255, 0) 32deg 52deg
+    );
+  mix-blend-mode: soft-light;
+  filter: blur(2.2px);
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+.stage-sun > svg {
+  position: relative;
+  z-index: 2;
+}
+
+/* The star face: a WebGL sphere turned by the camera. */
+.stage-sun-sphere {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+/* Surface: land, water, clouds, storms and craters, clipped to the star's disc.
+   Each layer turns at its own slow speed, so the surface feels alive. */
+.stage-sun-surface {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.stage-sun-surface > span,
+.stage-sun-surface > svg {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+
+/* The view tilts with the camera, so looking up or down shows more of the top or the pole. */
+.stage-sun-view {
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+/* The crust, cloud and storm layers sit inside the view. The stage turns each one with
+   the camera at its own slow speed, so looking around shows new faces of the star. */
+.stage-sun-crust,
+.stage-sun-clouds,
+.stage-sun-storm {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: 50%;
+  overflow: hidden;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+/* sea: one ocean layer. When land is on, the mask cuts the continents out of the
+   water, so sea and land meet at a shared coast instead of painting over each other. */
+.stage-sun-water {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: 50%;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  background:
+    radial-gradient(ellipse 46% 34% at 32% 26%, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0) 58%),
+    radial-gradient(ellipse 26% 18% at 72% 70%, rgba(255, 255, 255, 0.22) 0%, transparent 62%),
+    linear-gradient(
+      160deg,
+      rgba(var(--water-rgb, 73, 184, 255), 0.94) 0%,
+      rgba(var(--water-rgb, 73, 184, 255), 0.82) 52%,
+      rgba(var(--water-rgb, 73, 184, 255), 0.64) 100%
+    );
+  box-shadow:
+    inset -4px -6px 14px rgba(0, 12, 36, 0.5),
+    inset 3px 4px 10px rgba(255, 255, 255, 0.22);
+}
+
+/* land: rough continent outlines with a light coastal shelf and a dark shore shadow */
+.stage-sun-land {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter:
+    drop-shadow(0 0 0.9px rgba(255, 255, 255, 0.3))
+    drop-shadow(0 1px 1.4px rgba(0, 0, 0, 0.45));
+}
+
+.stage-sun-land .land-continent {
+  fill: rgb(var(--land-rgb, 79, 157, 105));
+}
+
+/* biome tints laid over the base land colour: colours come from the star (inline vars on .stage-sun) */
+.stage-sun-land .land-biome {
+  stroke: none;
+}
+
+.stage-sun-land .biome-forest {
+  fill: var(--biome-forest, #2f7a45);
+}
+
+.stage-sun-land .biome-jungle {
+  fill: var(--biome-jungle, #1c6f5e);
+}
+
+.stage-sun-land .biome-savanna {
+  fill: var(--biome-savanna, #b39a4a);
+}
+
+.stage-sun-land .biome-desert {
+  fill: var(--biome-desert, #dfb26a);
+}
+
+.stage-sun-land .biome-highland {
+  fill: var(--biome-highland, #8a7d6e);
+}
+
+.stage-sun-land .biome-tundra {
+  fill: var(--biome-tundra, #a9c3d2);
+}
+
+.stage-sun-land .biome-ice {
+  fill: var(--biome-ice, #e6f2fa);
+}
+
+.stage-sun-land .biome-crystal {
+  fill: var(--biome-crystal, #8f7be8);
+}
+
+.stage-sun-land .biome-meadow {
+  fill: var(--biome-meadow, #7fc45a);
+}
+
+/* terrain details: trees, dune crests, grass, rocks, snow drifts, ice cracks and crystals */
+.stage-sun-land .terrain-pine {
+  fill: var(--ter-pine, #1d4b2c);
+}
+
+.stage-sun-land .terrain-pine.tone-b {
+  fill: var(--ter-pine-b, #2f6a3a);
+}
+
+.stage-sun-land .terrain-tree {
+  fill: var(--ter-tree, #0e5646);
+}
+
+.stage-sun-land .terrain-tree.tone-b {
+  fill: var(--ter-tree-b, #3f9160);
+}
+
+.stage-sun-land .terrain-grass {
+  fill: none;
+  stroke: var(--ter-grass-a, #8a6a2a);
+  stroke-width: 0.34;
+  stroke-linecap: round;
+}
+
+.stage-sun-land .terrain-grass.tone-b {
+  stroke: var(--ter-grass-b, #a5823a);
+}
+
+.stage-sun-land .terrain-grass.tone-c {
+  stroke: var(--ter-grass-c, #6b6a52);
+}
+
+.stage-sun-land .terrain-grass.tone-d {
+  stroke: var(--ter-grass-d, #2d6b40);
+}
+
+.stage-sun-land .terrain-cliff {
+  fill: none;
+  stroke-width: 0.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.stage-sun-land .terrain-cliff.tone-a {
+  stroke: var(--ter-cliff-a, #342e28);
+}
+
+.stage-sun-land .terrain-cliff.tone-b {
+  stroke: var(--ter-cliff-b, #fffdf2);
+}
+
+.stage-sun-land .terrain-rock {
+  fill: var(--ter-rock-a, #635a50);
+}
+
+.stage-sun-land .terrain-rock.tone-b {
+  fill: var(--ter-rock-b, #a89d8c);
+}
+
+.stage-sun-land .terrain-snow {
+  fill: var(--ter-snow-a, #ffffff);
+}
+
+.stage-sun-land .terrain-snow.tone-b {
+  fill: var(--ter-snow-b, #d6ecfa);
+}
+
+.stage-sun-land .terrain-bloom {
+  fill: var(--ter-bloom-a, #ffe680);
+}
+
+.stage-sun-land .terrain-bloom.tone-b {
+  fill: var(--ter-bloom-b, #ff9fbe);
+}
+
+.stage-sun-land .terrain-bloom.tone-c {
+  fill: var(--ter-bloom-c, #ffffff);
+}
+
+.stage-sun-land .terrain-dune {
+  fill: none;
+  stroke-width: 0.55;
+  stroke-linecap: round;
+}
+
+.stage-sun-land .terrain-dune.tone-a {
+  stroke: var(--ter-dune-a, #f0d9a0);
+}
+
+.stage-sun-land .terrain-dune.tone-b {
+  stroke: var(--ter-dune-b, #8a5e2c);
+}
+
+.stage-sun-land .terrain-crack {
+  fill: none;
+  stroke: var(--ter-crack, #4c7f9e);
+  stroke-width: 0.34;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.stage-sun-land .terrain-drift {
+  fill: none;
+  stroke: var(--ter-drift, #ffffff);
+  stroke-width: 0.5;
+  stroke-linecap: round;
+}
+
+.stage-sun-land .terrain-shard {
+  fill: var(--ter-shard-a, #a58bff);
+  stroke: var(--ter-shard-a, #a58bff);
+  stroke-width: 0.18;
+  stroke-linejoin: round;
+}
+
+.stage-sun-land .terrain-shard.tone-b {
+  fill: var(--ter-shard-b, #6b55c9);
+  stroke: var(--ter-shard-b, #6b55c9);
+}
+
+.stage-sun-land .terrain-spark {
+  fill: var(--ter-spark, #ffffff);
+}
+
+.stage-sun-land .terrain-spark.tone-b {
+  fill: var(--ter-spark-b, #ffe9ff);
+}
+
+/* mountain peaks on the land: a lit face, a shaded face and small snow caps */
+.stage-sun-land .land-peak-light {
+  fill: var(--peak-light, rgba(255, 255, 255, 0.4));
+}
+
+.stage-sun-land .land-peak-dark {
+  fill: var(--peak-dark, rgba(0, 0, 0, 0.42));
+}
+
+.stage-sun-land .land-peak-cap {
+  fill: var(--peak-cap, rgba(255, 255, 255, 0.82));
+}
+
+/* rivers and lakes inside the land, shown when water is on as well as land */
+.stage-sun-inland {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0.3px 0.45px rgba(0, 22, 46, 0.45));
+}
+
+.stage-sun-inland .land-river-bank {
+  fill: none;
+  stroke: rgba(0, 22, 46, 0.4);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.stage-sun-inland .land-river {
+  fill: none;
+  stroke: rgb(var(--water-rgb, 73, 184, 255));
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.stage-sun-inland .land-lake {
+  fill: rgb(var(--water-rgb, 73, 184, 255));
+}
+
+.stage-sun-inland .land-lake-shine {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 0.65;
+  stroke-linecap: round;
+}
+
+/* clouds: puffy cloud groups and thin curved trails drifting across the disc */
+.stage-cloud-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.stage-cloud-bands,
+.stage-cloud-wisps {
+  fill: none;
+  stroke: #ffffff;
+  stroke-linecap: round;
+}
+
+.stage-cloud-bands {
+  filter: blur(2px);
+}
+
+.stage-cloud-wisps {
+  filter: blur(1.25px);
+}
+
+.stage-cloud-puffs {
+  fill: #ffffff;
+  filter: blur(1px);
+}
+
+/* storms: swirling cloud systems of different sizes with a bright eye */
+.stage-storm-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: blur(0.65px);
+}
+
+.storm-shadow {
+  fill: rgba(0, 0, 0, 0.2);
+  filter: blur(1.6px);
+}
+
+.storm-band {
+  fill: none;
+  stroke: #ffffff;
+  stroke-linecap: round;
+}
+
+.storm-band.is-dark {
+  stroke: rgba(0, 0, 0, 0.85);
+}
+
+.storm-eye {
+  fill: #ffffff;
+  opacity: 0.88;
+}
+
+.storm-core {
+  fill: #ffffff;
+}
+
+.stage-sun .stage-storm-svg,
+.stage-sun .stage-storm-svg * {
+  position: static;
+  z-index: auto;
+}
+
+/* craters: varied rock bowls on the crust itself, so sea, land and weather cover
+   them instead of fighting with them */
+.stage-sun-craters {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0.3px 0.4px rgba(0, 0, 0, 0.35));
+}
+
+.stage-sun-craters .crater-rim {
+  fill: rgba(255, 244, 230, 0.95);
+}
+
+.stage-sun-craters .crater-bowl {
+  fill: rgba(12, 6, 3, 0.9);
+}
+
+.stage-sun-craters .crater-core {
+  fill: rgba(8, 3, 1, 0.95);
+}
+
+.stage-sun-craters .crater-peak {
+  fill: rgba(255, 238, 214, 0.92);
+}
+
+/* shared light and shadow over every surface layer, so sea, land and weather read
+   as one round body instead of separate stickers */
+.stage-sun-shade {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 40%),
+    radial-gradient(circle at 46% 44%, rgba(0, 0, 0, 0) 48%, rgba(8, 3, 2, 0.32) 82%, rgba(8, 3, 2, 0.58) 100%);
+}
+
+/* a small cratered moon on its own slow path around the star */
+.stage-sun-moon {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  animation: sun-moon-orbit 17s linear infinite;
+}
+
+.stage-sun-moon i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 34% 30%, #ffffff 0%, #eef1f7 36%, #b3bccb 68%, #5f6878 100%);
+  box-shadow:
+    0 0 10px 2px rgba(255, 255, 255, 0.5),
+    0 0 18px 4px rgba(var(--glow, 255, 166, 64), 0.35),
+    inset -2px -3px 4px rgba(0, 0, 0, 0.4);
+  transform: translate(88px, 0);
+}
+
+.stage-sun-moon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: static;
+  z-index: auto;
+}
+
+.stage-moon-crater {
+  fill: rgba(74, 82, 102, 0.55);
+}
+
+.stage-moon-rim {
+  fill: rgba(255, 255, 255, 0.35);
+}
+
+@keyframes sun-moon-orbit {
+  from { transform: rotate(-24deg); }
+  to { transform: rotate(336deg); }
+}
+
+/* optional light rays and halo rings behind any star that chose them */
+.stage-sun-rays,
+.stage-sun-rings {
+  display: none;
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.stage-sun[data-rays='1'] .stage-sun-rays {
+  display: block;
+  inset: -86%;
+  border-radius: 50%;
+  opacity: 0.9;
+}
+
+.stage-sun-rays::before,
+.stage-sun-rays::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+
+.stage-sun-rays::before {
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(var(--glow), 0) 0deg 7deg,
+    rgba(var(--glow), 0.34) 8deg 9.4deg,
+    rgba(var(--glow), 0) 10.4deg 22deg
+  );
+  -webkit-mask-image: radial-gradient(circle, transparent 34%, #000 46%, rgba(0, 0, 0, 0.55) 62%, transparent 80%);
+  mask-image: radial-gradient(circle, transparent 34%, #000 46%, rgba(0, 0, 0, 0.55) 62%, transparent 80%);
+  filter: blur(0.55px);
+  animation: sun-rays-spin 70s linear infinite;
+}
+
+.stage-sun-rays::after {
+  inset: 7%;
+  background: repeating-conic-gradient(
+    from 2.5deg,
+    rgba(var(--glow), 0) 0deg 3deg,
+    rgba(var(--glow), 0.42) 3.6deg 4.6deg,
+    rgba(var(--glow), 0) 5.2deg 11deg
+  );
+  -webkit-mask-image: radial-gradient(circle, transparent 32%, #000 44%, rgba(0, 0, 0, 0.32) 58%, transparent 74%);
+  mask-image: radial-gradient(circle, transparent 32%, #000 44%, rgba(0, 0, 0, 0.32) 58%, transparent 74%);
+  filter: blur(0.8px);
+  animation: sun-rays-spin 46s linear infinite reverse;
+}
+
+@keyframes sun-rays-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.stage-sun[data-rings='1'] .stage-sun-rings {
+  display: block;
+  inset: -28%;
+}
+
+.stage-sun-rings i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: block;
+  border-radius: 50%;
+  border: 1.5px solid rgba(var(--glow), 0.5);
+  box-shadow: 0 0 12px rgba(var(--glow), 0.35), inset 0 0 8px rgba(var(--glow), 0.22);
+}
+
+.stage-sun-rings i:nth-child(1) {
+  width: 188%;
+  height: 48%;
+  transform: translate(-50%, -50%) rotate(-22deg);
+}
+
+.stage-sun-rings i:nth-child(2) {
+  width: 168%;
+  height: 39%;
+  transform: translate(-50%, -50%) rotate(-19deg);
+  border-width: 3px;
+  border-color: rgba(var(--glow), 0.16);
+  box-shadow: none;
+}
+
+.stage-sun-rings i:nth-child(3) {
+  width: 140%;
+  height: 34%;
+  transform: translate(-50%, -50%) rotate(24deg);
+  border-width: 1px;
+  opacity: 0.72;
+}
+
+.stage-sun-rings i:nth-child(4) {
+  width: 118%;
+  height: 27%;
+  transform: translate(-50%, -50%) rotate(27deg);
+  border-width: 1px;
+  border-color: rgba(var(--glow), 0.3);
+  box-shadow: none;
+}
+
+.stage-sun[data-churn='0']::before,
+.stage-sun[data-churn='0'] .stage-sun-churn {
+  animation: none;
+}
+
+.stage-sun[data-pulse='0']::after {
+  animation: none;
+  opacity: 0.85;
+}
+
+.stage-sun:hover {
+  filter: brightness(1.1) saturate(1.06);
+}
+
+.stage-sun:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 8px;
+}
+
+.stage-sun-label {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  translate: -50% calc(var(--gap, 18) * 1px);
+  scale: var(--inv, 1);
+  transform-origin: 50% 0;
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--ink-2);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 3;
+  opacity: calc(var(--lab, 1) * var(--vis, 1));
+  transition: opacity var(--t-base) var(--ease);
+}
+
+@keyframes sun-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sun-breathe {
+  0%,
+  100% {
+    opacity: 0.75;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-sun::after,
+  .stage-sun-rays,
+  .stage-sun-rays::before,
+  .stage-sun-rays::after,
+  .stage-sun-craters,
+  .stage-sun-moon {
+    animation: none;
+  }
+}
+
+/* Slow device mode: stop the looping effects and the frosted blur on the controls.
+   The stage keeps its look, but each frame costs much less to draw. */
+.stage.is-lite .space-nebula,
+.stage.is-lite .space-grain,
+.stage.is-lite .stage-sun::after,
+.stage.is-lite .stage-sun-rays,
+.stage.is-lite .stage-sun-rays::before,
+.stage.is-lite .stage-sun-rays::after,
+.stage.is-lite .stage-sun-craters,
+.stage.is-lite .stage-sun-moon {
+  animation: none;
+}
+
+.stage.is-lite .glass {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(34, 34, 52, 0.78);
+}
+
+/* friends' suns have no plus, and a name instead of "Add track" */
+.stage-sun-label {
+  text-shadow: 0 1px 10px rgba(4, 5, 11, 0.8);
+}
+
+/* shown while you're visiting a friend's system */
+.stage-where {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 8px 8px 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 560;
+  color: var(--ink);
+  transform: translateX(-50%);
+  animation: stage-fade-in var(--t-base) var(--ease) both;
+}
+
+.stage-where button {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--ink);
+  background: rgba(247, 246, 243, 0.14);
+  transition: background var(--t-fast) var(--ease);
+}
+
+.stage-where button:hover {
+  background: rgba(247, 246, 243, 0.24);
+}
+
+.stage.is-grid .stage-where {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .stage-where {
+    top: 68px;
+  }
+}
+
+/* ---------- Music stats: opens when you zoom all the way into your own star ---------- */
+.stage-stats-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: color-mix(in srgb, var(--stage-bg) 58%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: stage-fade-in var(--t-base) var(--ease) both;
+}
+
+.stage-stats-layer.is-leaving {
+  animation: stage-fade-out 240ms var(--ease) both;
+  pointer-events: none;
+}
+
+@keyframes stage-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.stage-stats.glass {
+  width: min(760px, 100%);
+  max-height: min(88vh, 760px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border-radius: 28px;
+  padding: 26px 26px 18px;
+  text-align: left;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(247, 246, 243, 0.22) transparent;
+  animation: stage-pop-in 320ms var(--ease) both;
+}
+
+.stage-stats.glass:hover {
+  transform: none;
+}
+
+.stage-stats-layer.is-leaving .stage-stats.glass {
+  animation: stage-pop-out 240ms var(--ease) both;
+}
+
+@keyframes stage-pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97) translateY(8px);
+  }
+}
+
+.stage-stats-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.stage-stats-head h2 {
+  margin: 6px 0 6px;
+  font-size: clamp(30px, 4vw, 42px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.stage-stats-head p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.stage-stats-close {
+  flex-shrink: 0;
+}
+
+.stage-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 22px;
+}
+
+.stage-stat {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 5px;
+  min-width: 0;
+  padding: 14px 16px 13px;
+  border-radius: 18px;
+  background: rgba(247, 246, 243, 0.05);
+  border: 1px solid rgba(247, 246, 243, 0.08);
+}
+
+.stage-stat dd {
+  margin: 0;
+  font-size: clamp(20px, 2.3vw, 28px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage-stat dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage-stat-icon {
+  display: inline-flex;
+  color: var(--ink-2);
+  flex-shrink: 0;
+}
+
+.stage-stats-top {
+  margin-bottom: 14px;
+}
+
+.stage-stats-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.stage-stats-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.stage-stats-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.stage-stat-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 6px 7px 4px;
+  border-radius: 16px;
+  border-bottom: 1px solid var(--line);
+  transition: background-color 0.16s ease;
+}
+
+.stage-stat-row:last-child {
+  border-bottom: none;
+}
+
+.stage-stat-row:hover,
+.stage-stat-row.is-current {
+  background: rgba(247, 246, 243, 0.06);
+}
+
+.stage-stat-main {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex: 1;
+  min-width: 0;
+  padding: 2px;
+  border-radius: 12px;
+  text-align: left;
+  color: inherit;
+}
+
+.stage-stat-rank {
+  width: 20px;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-2);
+}
+
+.stage-stat-cover {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.stage-stat-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.stage-stat-copy strong {
+  font-size: 14px;
+  font-weight: 620;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage-stat-copy small {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage-stat-nums {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.stage-stat-nums strong {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.stage-stat-play {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+}
+
+.stage-stats-empty {
+  margin: 0;
+  padding: 18px 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.stage-stats-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Small nudge while you zoom in close, before the stats open. */
+.stage-zoom-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  z-index: 19;
+  transform: translateX(-50%);
+  gap: 7px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 560;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: stage-hint-in 320ms var(--ease) both;
+}
+
+.stage-zoom-hint.glass:hover {
+  transform: translateX(-50%);
+}
+
+.stage-zoom-hint.has-dock {
+  bottom: 114px;
+}
+
+@keyframes stage-hint-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+@media (max-width: 640px) {
+  .stage-stats-layer {
+    padding: 12px;
+    align-items: flex-end;
+  }
+
+  .stage-stats.glass {
+    padding: 20px 16px 14px;
+    border-radius: 24px;
+    max-height: 90vh;
+  }
+
+  .stage-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stage-stat {
+    padding: 12px 13px 11px;
+  }
+
+  .stage-stat-nums {
+    font-size: 10.5px;
+  }
+
+  .stage-zoom-hint {
+    bottom: 18px;
+    font-size: 12px;
+    padding: 9px 14px;
+  }
+
+  .stage-zoom-hint.has-dock {
+    bottom: 104px;
+  }
+}
+
+/* Full-screen night pages (home and the track page) have no sidebar, so the player
+   dock sits in the middle of the screen. */
+.app-shell.has-stage .player-dock-wrap {
+  left: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-stats-layer,
+  .stage-stats.glass,
+  .stage-stats-layer.is-leaving,
+  .stage-stats-layer.is-leaving .stage-stats.glass,
+  .stage-zoom-hint {
+    animation: none;
+  }
+}
+
+/* ---------- A cover that is playing ----------
+   Your own track while it plays, and a friend's track while they listen to it, get the same
+   show: sound-wave rings ripple out, the planet glows and a small equalizer dances below it. */
+.stage-item.is-live .stage-cover img {
+  box-shadow: 0 0 0 2px var(--live-color, #4d82ff), 0 0 30px 6px color-mix(in srgb, var(--live-color, #4d82ff) 45%, transparent);
+  animation: stage-live-glow 2.4s ease-in-out infinite;
+}
+
+@keyframes stage-live-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px var(--live-color, #4d82ff),
+      0 0 24px 4px color-mix(in srgb, var(--live-color, #4d82ff) 40%, transparent),
+      0 14px 34px -14px rgba(0, 0, 0, 0.6);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px var(--live-color, #4d82ff),
+      0 0 48px 12px color-mix(in srgb, var(--live-color, #4d82ff) 62%, transparent),
+      0 14px 34px -14px rgba(0, 0, 0, 0.6);
+  }
+}
+
+.stage-live {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.stage-live-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--live-color, #4d82ff) 75%, #ffffff 25%);
+  opacity: 0;
+  animation: stage-live-ripple 2.6s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+}
+
+.stage-live-ring.is-late {
+  animation-delay: 1.3s;
+}
+
+@keyframes stage-live-ripple {
+  0% {
+    transform: scale(1.02);
+    opacity: 0.85;
+  }
+  70% {
+    opacity: 0.18;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+.stage-live-eq {
+  position: absolute;
+  left: 50%;
+  bottom: -11px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 23px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: rgba(10, 10, 18, 0.84);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.22),
+    0 6px 16px -4px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.stage-live-eq i {
+  display: block;
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--live-color, #4d82ff);
+  transform-origin: 50% 100%;
+  animation: stage-live-bar 0.9s ease-in-out infinite;
+}
+
+.stage-live-eq i:nth-child(1) {
+  animation-delay: -0.2s;
+  animation-duration: 0.8s;
+}
+
+.stage-live-eq i:nth-child(2) {
+  animation-delay: -0.55s;
+  animation-duration: 1.05s;
+}
+
+.stage-live-eq i:nth-child(3) {
+  animation-delay: -0.1s;
+  animation-duration: 0.72s;
+}
+
+.stage-live-eq i:nth-child(4) {
+  animation-delay: -0.4s;
+  animation-duration: 0.95s;
+}
+
+.stage-live-eq i:nth-child(5) {
+  animation-delay: -0.75s;
+  animation-duration: 0.85s;
+}
+
+@keyframes stage-live-bar {
+  0%,
+  100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.stage-live-now {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 1px;
+  font-size: 12px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--live-color, #8ab0ff) 52%, #ffffff);
+  white-space: nowrap;
+}
+
+.stage-live-now i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+  animation: stage-live-dot 1.4s ease-in-out infinite;
+}
+
+@keyframes stage-live-dot {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+/* visiting a friend: the top pill says what they are listening to */
+.stage-where-now {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 12px;
+  border-left: 1px solid rgba(247, 246, 243, 0.18);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.stage-where-now strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.stage-where-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+
+.stage-where-eq i {
+  display: block;
+  width: 2px;
+  height: 100%;
+  border-radius: 1px;
+  background: #8ab0ff;
+  transform-origin: 50% 100%;
+  animation: stage-live-bar 0.9s ease-in-out infinite;
+}
+
+.stage-where-eq i:nth-child(1) {
+  animation-delay: -0.2s;
+  animation-duration: 0.8s;
+}
+
+.stage-where-eq i:nth-child(2) {
+  animation-delay: -0.55s;
+  animation-duration: 1.05s;
+}
+
+.stage-where-eq i:nth-child(3) {
+  animation-delay: -0.1s;
+  animation-duration: 0.72s;
+}
+
+.stage-where-eq i:nth-child(4) {
+  animation-delay: -0.4s;
+  animation-duration: 0.95s;
+}
+
+@media (max-width: 700px) {
+  .stage-where-now {
+    display: none;
+  }
+}
+
+/* ---------- Companion star: a small second sun that circles yours ---------- */
+.stage-sun-companion {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  animation: sun-companion-orbit 11s linear infinite;
+}
+
+.stage-sun-companion::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--s0, #fffbe8), var(--s1, #ffe48c) 34%, var(--s2, #ffb347) 68%, var(--s4, #d8431a) 100%);
+  box-shadow:
+    0 0 14px 4px rgba(var(--glow, 255, 166, 64), 0.7),
+    0 0 34px 12px rgba(var(--glow, 255, 130, 50), 0.35),
+    inset -3px -4px 7px rgba(0, 0, 0, 0.35);
+  transform: translate(94px, 0);
+}
+
+@keyframes sun-companion-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- Sky extras: Milky Way band and aurora ribbons ---------- */
+.space-band {
+  position: absolute;
+  inset: -35%;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 62% 12% at 50% 50%, rgba(var(--band-star, 255, 255, 255), 0.3) 0%, rgba(var(--band-star, 255, 255, 255), 0.08) 38%, transparent 72%),
+    radial-gradient(ellipse 50% 20% at 46% 52%, rgba(var(--band1, 190, 200, 255), 0.26) 0%, transparent 70%),
+    radial-gradient(ellipse 44% 16% at 58% 47%, rgba(var(--band2, 160, 140, 255), 0.22) 0%, transparent 70%);
+  transform: rotate(-27deg);
+  filter: blur(6px);
+  mix-blend-mode: screen;
+}
+
+.space-aurora {
+  position: absolute;
+  inset: -8% -18%;
+  overflow: hidden;
+  pointer-events: none;
+  filter: blur(26px);
+  mix-blend-mode: screen;
+}
+
+.space-aurora i {
+  position: absolute;
+  left: -12%;
+  right: -12%;
+  height: 24%;
+  border-radius: 50%;
+  will-change: transform;
+  animation: aurora-wave 17s ease-in-out infinite alternate;
+}
+
+.space-aurora i:nth-child(1) {
+  top: 9%;
+  transform: rotate(-7deg);
+  background: linear-gradient(100deg, transparent 0%, rgba(var(--ar1, 90, 255, 180), 0.55) 28%, rgba(var(--ar2, 112, 56, 255), 0.45) 58%, transparent 100%);
+}
+
+.space-aurora i:nth-child(2) {
+  top: 22%;
+  transform: rotate(4deg);
+  background: linear-gradient(82deg, transparent 0%, rgba(var(--ar2, 112, 56, 255), 0.4) 30%, rgba(var(--ar3, 22, 100, 255), 0.5) 62%, transparent 100%);
+  animation-duration: 23s;
+  animation-direction: alternate-reverse;
+}
+
+.space-aurora i:nth-child(3) {
+  top: 4%;
+  transform: rotate(-2deg);
+  background: linear-gradient(112deg, transparent 0%, rgba(var(--ar3, 22, 100, 255), 0.34) 36%, rgba(var(--ar1, 90, 255, 180), 0.42) 66%, transparent 100%);
+  animation-duration: 29s;
+}
+
+@keyframes aurora-wave {
+  from {
+    translate: -4% -2%;
+    scale: 1 0.82;
+  }
+  to {
+    translate: 4% 3%;
+    scale: 1.06 1.16;
+  }
+}
+
+/* Music stats: the next customization unlocks */
+.stage-stats-unlocks {
+  margin-bottom: 14px;
+}
+
+.stage-unlock-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stage-unlock-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(247, 246, 243, 0.04);
+  border: 1px solid rgba(247, 246, 243, 0.07);
+}
+
+.stage-unlock-copy {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.stage-unlock-copy strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.stage-unlock-copy small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.stage-unlock-bar {
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(247, 246, 243, 0.1);
+  overflow: hidden;
+}
+
+.stage-unlock-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #4d82ff, #9b6cff);
+}
+
+/* The playing show is small (rings, bars, one glow) so it stays on in lite mode too.
+   Only the big moving sky layers and the companion star rest there. */
+.stage.is-lite .stage-sun-companion,
+.stage.is-lite .space-aurora i {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-live-ring,
+  .stage-live-eq i,
+  .stage-live-now i,
+  .stage-where-eq i,
+  .stage-item.is-live .stage-cover img,
+  .stage-sun-companion,
+  .space-aurora i {
+    animation: none;
+  }
+}
+
+/* Small profile icon next to every player's star name */
+.stage-sun-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stage-sun-avatar {
+  width: 20px;
+  height: 20px;
+  font-size: 8px;
+  flex-shrink: 0;
+  box-shadow:
+    0 0 0 1.5px rgba(8, 10, 20, 0.6),
+    0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+/* Profile icon in the square (grid) layout: tap to edit your profile */
+.stage-edit-profile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.stage-edit-profile .avatar.sm {
+  width: 28px;
+  height: 28px;
+  font-size: 9.5px;
+}
+
+/* Pin mark beside the project name of a pinned project (square view and orbit) */
+.stage-meta .stage-meta-pin {
+  display: inline-block;
+  margin-right: 4px;
+  vertical-align: -1px;
+  color: #f5a623;
+}
+
+/* Cosmic rift: a slow turning spiral of coloured light in the sky */
+.space-rift {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 150vmax;
+  height: 150vmax;
+  margin: -75vmax 0 0 -75vmax;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    conic-gradient(
+      from 0deg,
+      transparent 0deg,
+      rgba(255, 120, 210, 0.34) 26deg,
+      transparent 52deg,
+      rgba(90, 200, 255, 0.32) 82deg,
+      transparent 108deg,
+      rgba(255, 220, 120, 0.3) 138deg,
+      transparent 166deg,
+      rgba(150, 100, 255, 0.34) 198deg,
+      transparent 226deg,
+      rgba(255, 120, 210, 0.34) 252deg,
+      transparent 280deg,
+      rgba(90, 200, 255, 0.32) 310deg,
+      transparent 336deg
+    ),
+    radial-gradient(circle, rgba(255, 255, 255, 0.16) 0%, rgba(130, 90, 255, 0.14) 14%, transparent 52%);
+  filter: blur(18px);
+  mix-blend-mode: screen;
+  animation: rift-spin 80s linear infinite;
+  will-change: transform;
+}
+
+@keyframes rift-spin {
+  to {
+    transform: rotate(360deg) scale(1.04);
+  }
+}
+
+/* Meteor storm: bright streaks racing across the sky */
+.space-meteors {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+.space-meteors i {
+  position: absolute;
+  top: -12%;
+  left: calc(8% + var(--mi) * 9.2%);
+  width: 160px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 250, 235, 0.95));
+  box-shadow: 0 0 10px 1px rgba(255, 230, 180, 0.65);
+  opacity: 0;
+  rotate: 118deg;
+  animation: meteor-fall 2.6s linear infinite;
+  animation-delay: calc(var(--mi) * -0.37s);
+  will-change: translate, opacity;
+}
+
+.space-meteors i:nth-child(2n) {
+  animation-duration: 3.4s;
+  width: 220px;
+}
+
+.space-meteors i:nth-child(3n) {
+  animation-duration: 2.1s;
+  height: 3px;
+}
+
+.space-meteors i:nth-child(4n) {
+  animation-delay: calc(var(--mi) * -0.61s);
+}
+
+@keyframes meteor-fall {
+  0% {
+    translate: 30vw -10vh;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  55% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 0;
+  }
+  100% {
+    translate: -55vw 95vh;
+    opacity: 0;
+  }
+}
+
+/* Eclipse: your star hides behind a dark disc with a blazing rim */
+.stage-sun[data-eclipse='1'] {
+  background: radial-gradient(circle at 50% 50%, #030308 0%, #06060e 58%, #15101f 84%, #2a1830 100%);
+  box-shadow:
+    inset 0 0 40px 8px rgba(0, 0, 0, 0.9),
+    0 0 4px 2px rgba(255, 255, 255, 0.95),
+    0 0 18px 6px rgba(var(--glow, 255, 160, 80), 0.95),
+    0 0 70px 22px rgba(var(--glow, 255, 140, 60), 0.55),
+    0 0 180px 70px rgba(var(--glow, 255, 120, 50), 0.28),
+    0 0 320px 120px rgba(var(--glow, 255, 100, 40), 0.14);
+}
+
+.stage-sun[data-eclipse='1'] .stage-sun-sphere,
+.stage-sun[data-eclipse='1'] > svg,
+.stage-sun[data-eclipse='1'] .stage-sun-plasma,
+.stage-sun[data-eclipse='1'] .stage-sun-churn,
+.stage-sun[data-eclipse='1'] .stage-sun-surface {
+  opacity: 0;
+}
+
+.stage-sun[data-eclipse='1']::before {
+  content: '';
+  position: absolute;
+  inset: -9%;
+  z-index: 3;
+  border-radius: 50%;
+  pointer-events: none;
+  background: conic-gradient(
+    from 0deg,
+    rgba(255, 255, 255, 0) 0deg,
+    rgba(255, 245, 220, 0.95) 12deg,
+    rgba(255, 170, 90, 0.5) 26deg,
+    rgba(255, 255, 255, 0) 42deg,
+    rgba(255, 200, 130, 0.75) 62deg,
+    rgba(255, 255, 255, 0) 78deg,
+    rgba(255, 245, 220, 0.9) 100deg,
+    transparent 118deg,
+    rgba(255, 180, 100, 0.6) 142deg,
+    transparent 162deg,
+    rgba(255, 240, 210, 0.85) 190deg,
+    transparent 214deg,
+    rgba(255, 170, 90, 0.55) 242deg,
+    transparent 270deg,
+    rgba(255, 245, 220, 0.9) 300deg,
+    transparent 330deg
+  );
+  filter: blur(1.2px) drop-shadow(0 0 10px rgba(255, 190, 110, 0.9));
+  mix-blend-mode: screen;
+  animation: eclipse-spin 14s linear infinite;
+  will-change: transform;
+}
+
+@keyframes eclipse-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.stage.is-lite .space-rift {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .space-meteors i {
+    animation: none;
+  }
+  .space-rift,
+  .stage-sun[data-eclipse='1']::before {
+    animation: none;
+  }
+}
+
+/* Combined star rating under each cover in the square (grid) view */
+.stage-meta .stage-meta-rating {
+  margin-top: 3px;
+  font-size: 11px;
+}
+
+.stage-meta .stage-meta-rating .star-rating {
+  gap: 0;
+}
+
+.stage-meta .stage-meta-rating .star-rating .star {
+  color: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+.stage-meta .stage-meta-rating .star-rating .star.is-on {
+  color: #f2a51a;
+}
+
+.stage-meta .stage-meta-rating strong {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.stage-meta .stage-meta-rating small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Music stats: every star rating stat */
+.stage-rating-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 8px;
+}
+
+.stage-rating-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(247, 246, 243, 0.04);
+  border: 1px solid rgba(247, 246, 243, 0.07);
+}
+
+.stage-rating-cell > span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.stage-rating-cell strong {
+  font-size: 15px;
+  font-weight: 620;
+  color: var(--ink);
+}
+
+.stage-rating-cell small {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+.stage-rating-cell.is-points {
+  background: linear-gradient(135deg, rgba(255, 201, 60, 0.16), rgba(255, 122, 74, 0.08));
+  border-color: rgba(255, 201, 60, 0.34);
+}
+
+.stage-rating-note {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.stage-stats-ratings {
+  margin-top: 18px;
+}
+
+/* ---------- Dynamic star rings, star shop effects and the verified badge ---------- */
+
+/* Halo rings turn with the star's surface spin (--sun-spin comes from the stage loop),
+   and each ring also precesses on its own so the halo is always moving. */
+.stage-sun[data-rings='1'] .stage-sun-rings {
+  transform: rotate(var(--sun-spin, 0deg));
+  will-change: transform;
+}
+
+.stage-sun-rings i:nth-child(1) {
+  animation: sun-ring-a 11s ease-in-out infinite;
+}
+
+.stage-sun-rings i:nth-child(2) {
+  animation: sun-ring-b 14s ease-in-out infinite;
+}
+
+.stage-sun-rings i:nth-child(3) {
+  animation: sun-ring-c 12s ease-in-out infinite;
+}
+
+.stage-sun-rings i:nth-child(4) {
+  animation: sun-ring-d 9s ease-in-out infinite;
+}
+
+@keyframes sun-ring-a {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) rotate(-22deg) scale(1);
+  }
+  50% {
+    transform: translate(-50%, -50%) rotate(2deg) scale(1.05);
+  }
+}
+
+@keyframes sun-ring-b {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) rotate(-19deg) scale(1.02);
+  }
+  50% {
+    transform: translate(-50%, -50%) rotate(9deg) scale(0.96);
+  }
+}
+
+@keyframes sun-ring-c {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) rotate(24deg) scale(0.98);
+  }
+  50% {
+    transform: translate(-50%, -50%) rotate(48deg) scale(1.04);
+  }
+}
+
+@keyframes sun-ring-d {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) rotate(27deg) scale(1);
+  }
+  50% {
+    transform: translate(-50%, -50%) rotate(4deg) scale(1.06);
+  }
+}
+
+/* Star shop: Solar flare. Burning loops of fire arc off the star and dance around it. */
+.stage-sun-flare {
+  display: none;
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.stage-sun[data-flare='1'] .stage-sun-flare {
+  display: block;
+  inset: -30%;
+  will-change: transform;
+  animation: sun-flare-spin 26s linear infinite;
+}
+
+.stage-sun-flare i {
+  position: absolute;
+  inset: 12%;
+  border-radius: 50%;
+  border: 4px solid transparent;
+  border-top-color: rgba(255, 238, 190, 0.95);
+  border-right-color: rgba(var(--glow), 0.75);
+  filter: drop-shadow(0 0 7px rgba(var(--glow), 0.95));
+  transform-origin: 50% 50%;
+  animation: sun-flare-dance 5s ease-in-out infinite;
+}
+
+.stage-sun-flare i:nth-child(2) {
+  inset: 3%;
+  border-width: 3px;
+  border-top-color: rgba(var(--glow), 0.92);
+  border-left-color: rgba(255, 240, 200, 0.72);
+  animation-duration: 6.5s;
+  animation-direction: reverse;
+}
+
+.stage-sun-flare i:nth-child(3) {
+  inset: 20%;
+  border-width: 3px;
+  border-top-color: rgba(255, 246, 214, 0.95);
+  border-left-color: rgba(var(--glow), 0.68);
+  animation-duration: 7.5s;
+  animation-delay: -1.6s;
+}
+
+@keyframes sun-flare-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sun-flare-dance {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+    opacity: 0.85;
+  }
+  25% {
+    transform: rotate(70deg) scale(1.08);
+    opacity: 1;
+  }
+  50% {
+    transform: rotate(170deg) scale(0.95);
+    opacity: 0.68;
+  }
+  75% {
+    transform: rotate(265deg) scale(1.05);
+    opacity: 0.95;
+  }
+}
+
+/* Star shop: Pulsar beams. Two bright beams sweep around the star like a lighthouse. */
+.stage-sun-beams {
+  display: none;
+  position: absolute;
+  z-index: -2;
+  pointer-events: none;
+}
+
+.stage-sun[data-beams='1'] .stage-sun-beams {
+  display: block;
+  inset: 0;
+  border-radius: 50%;
+  will-change: transform;
+  animation: sun-beams-sweep 9s linear infinite;
+}
+
+.stage-sun-beams i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 16%;
+  height: 640%;
+  margin: -320% 0 0 -8%;
+  border-radius: 50%;
+  background: linear-gradient(
+    to bottom,
+    rgba(var(--glow), 0) 0%,
+    rgba(var(--glow), 0.5) 30%,
+    rgba(255, 252, 235, 0.95) 50%,
+    rgba(var(--glow), 0.5) 70%,
+    rgba(var(--glow), 0) 100%
+  );
+  filter: blur(1.2px);
+  will-change: transform;
+  animation: sun-beams-pulse 2.8s ease-in-out infinite;
+}
+
+@keyframes sun-beams-sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sun-beams-pulse {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+/* Star shop: Solar wind. Streams of light blow outward from the star across the galaxy. */
+.stage-sun-wind {
+  position: absolute;
+  inset: -320%;
+  z-index: -3;
+  border-radius: 50%;
+  pointer-events: none;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(var(--glow), 0) 0deg 5deg,
+    rgba(var(--glow), 0.24) 5.6deg 6.4deg,
+    rgba(255, 250, 230, 0.16) 6.8deg 7.2deg,
+    rgba(var(--glow), 0) 8deg 12deg
+  );
+  -webkit-mask-image: radial-gradient(circle, transparent 14%, #000 18%, rgba(0, 0, 0, 0.6) 34%, rgba(0, 0, 0, 0.22) 48%, transparent 62%);
+  mask-image: radial-gradient(circle, transparent 14%, #000 18%, rgba(0, 0, 0, 0.6) 34%, rgba(0, 0, 0, 0.22) 48%, transparent 62%);
+  animation: sun-wind-spin 46s linear infinite;
+  will-change: transform;
+  transform: translateZ(0);
+}
+
+@keyframes sun-wind-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Star shop: Comet dust. Glowing dust trails behind every song cover in your orbit. */
+.stage-dust {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.stage-dust i {
+  position: absolute;
+  right: 6%;
+  top: 58%;
+  width: 10%;
+  height: 10%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffbe8 0%, rgba(255, 214, 130, 0.9) 40%, rgba(255, 190, 90, 0) 70%);
+  opacity: 0;
+  animation: sun-dust-drift 2.6s linear infinite;
+}
+
+.stage-dust i:nth-child(2) {
+  animation-delay: -0.9s;
+  width: 7%;
+  height: 7%;
+  top: 44%;
+  right: 2%;
+}
+
+.stage-dust i:nth-child(3) {
+  animation-delay: -1.8s;
+  width: 12%;
+  height: 12%;
+  top: 70%;
+  right: 4%;
+}
+
+@keyframes sun-dust-drift {
+  0% {
+    transform: translate(0, 0) scale(0.55);
+    opacity: 0;
+  }
+  14% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-170%, 110%) scale(0.15);
+    opacity: 0;
+  }
+}
+
+/* Star shop: Holo orbits. Your orbit lines flow with moving rainbow light. */
+.stage-ring-holo {
+  stroke-dasharray: 2.5 11;
+  stroke-linecap: round;
+  animation:
+    orbit-holo-flow 2.2s linear infinite,
+    orbit-holo-hue 6s linear infinite;
+}
+
+@keyframes orbit-holo-flow {
+  to {
+    stroke-dashoffset: -27;
+  }
+}
+
+@keyframes orbit-holo-hue {
+  0%,
+  100% {
+    stroke: #7be8ff;
+    opacity: 0.8;
+  }
+  25% {
+    stroke: #b59bff;
+    opacity: 1;
+  }
+  50% {
+    stroke: #ff9bd8;
+    opacity: 0.85;
+  }
+  75% {
+    stroke: #ffe08a;
+    opacity: 1;
+  }
+}
+
+/* Verified badge next to the Orbit system's name */
+.stage-verified {
+  display: inline-block;
+  margin-left: 4px;
+  vertical-align: -2px;
+  color: #58b4ff;
+  fill: rgba(88, 180, 255, 0.3);
+}
+
+/* Star shop: Star rain. A slow rain of glittering stars falls across the sky. */
+.space-pillars {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.space-pillars i {
+  position: absolute;
+  bottom: -8%;
+  left: calc(var(--pi) * 17% - 3%);
+  width: 8%;
+  height: 96%;
+  border-radius: 50% 50% 0 0;
+  background: linear-gradient(to top, rgba(var(--pl1), 0.34), rgba(var(--pl1), 0.14) 45%, rgba(var(--pl2), 0) 92%);
+  transform-origin: 50% 100%;
+  animation: pillar-sway calc(9s + var(--pi) * 1.4s) ease-in-out infinite alternate;
+  animation-delay: calc(var(--pi) * -1.1s);
+}
+
+.space-pillars i:nth-child(2n) {
+  height: 74%;
+  width: 5%;
+  opacity: 0.8;
+}
+
+.space-pillars i:nth-child(3n) {
+  height: 88%;
+  width: 10%;
+  opacity: 0.7;
+}
+
+@keyframes pillar-sway {
+  from {
+    transform: skewX(-5deg) scaleY(0.9);
+    opacity: 0.5;
+  }
+  to {
+    transform: skewX(6deg) scaleY(1.05);
+    opacity: 0.95;
+  }
+}
+
+.space-starrain {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.space-starrain i {
+  position: absolute;
+  top: -10%;
+  left: calc(var(--ri) * 5.6% + 1%);
+  width: 2px;
+  height: 48px;
+  border-radius: 999px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.9) 38%, rgba(255, 255, 255, 0));
+  opacity: 0;
+  animation: star-rain-fall calc(5.5s + (var(--ri) - 8) * (var(--ri) - 8) * 0.05s) linear infinite;
+  animation-delay: calc(var(--ri) * -0.73s);
+}
+
+.space-starrain i:nth-child(3n) {
+  width: 3px;
+  height: 64px;
+}
+
+@keyframes star-rain-fall {
+  0% {
+    transform: translateY(-12vh) translateX(0) rotate(14deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(122vh) translateX(-30vw) rotate(14deg);
+    opacity: 0.15;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-sun-rings i,
+  .stage-sun-flare,
+  .stage-sun-flare i,
+  .stage-sun-beams,
+  .stage-sun-beams i,
+  .stage-sun-wind,
+  .stage-dust i,
+  .stage-ring-holo,
+  .space-pillars i,
+  .space-starrain i {
+    animation: none !important;
+  }
+}
+
+/* Stats sheet for another star: verified badge in the title, and plain song rows for friends */
+.stage-stats-verified {
+  display: inline-block;
+  margin-left: 8px;
+  vertical-align: 1px;
+  color: #58b4ff;
+  fill: rgba(88, 180, 255, 0.3);
+}
+
+.stage-stat-main.is-static {
+  cursor: default;
+}
+
+.stage-stat-main.is-static:hover .stage-stat-cover {
+  transform: none;
+}
+
+/* ---------- 3D halo rings, clickable profile labels, Orbit logo avatar, friend profile ---------- */
+
+/* Halo rings are drawn live from 3D inside the sun, so they turn with the star and
+   follow the camera. Old CSS ring items are no longer used. */
+.stage-sun-rings {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  z-index: -1;
+  pointer-events: none;
+  transform: none;
+  will-change: auto;
+}
+
+.stage-sun[data-rings='1'] .stage-sun-rings {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: none;
+  will-change: auto;
+}
+
+.stage-sun-rings path {
+  fill: none;
+  stroke: rgba(var(--glow), 0.5);
+  stroke-linecap: round;
+  stroke-width: 2.4;
+}
+
+.stage-sun-rings path:nth-child(1) {
+  stroke: rgba(var(--glow), 0.55);
+  stroke-width: 2.8;
+}
+
+.stage-sun-rings path:nth-child(2) {
+  stroke: rgba(var(--glow), 0.2);
+  stroke-width: 6;
+}
+
+.stage-sun-rings path:nth-child(3) {
+  stroke: rgba(var(--glow), 0.42);
+  stroke-width: 2.2;
+}
+
+.stage-sun-rings path:nth-child(4) {
+  stroke: rgba(var(--glow), 0.32);
+  stroke-width: 2;
+}
+
+/* The avatar + name under a star is a button now: it opens your profile, a friend's
+   profile, or Orbit's stats. It only takes clicks while the label is visible. */
+button.stage-sun-label {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--ink-2);
+  cursor: default;
+  pointer-events: none;
+  text-shadow: 0 1px 10px rgba(4, 5, 11, 0.8);
+}
+
+.stage-sun-wrap[data-labels='1'][data-lab='1'] > .stage-sun-label {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+button.stage-sun-label:hover,
+button.stage-sun-label:focus-visible {
+  color: var(--ink, #fff);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Orbit's avatar under its star uses the Orbit logo mark. */
+.stage-orbit-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  overflow: hidden;
+  background: radial-gradient(circle at 35% 30%, #1b2036, #06070f 70%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: inherit;
+  font-size: 0;
+}
+
+.stage-orbit-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.friend-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.friend-profile-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.friend-profile-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.friend-profile-stat strong {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink, #fff);
+  font-variant-numeric: tabular-nums;
+}
+
+.friend-profile-stat span {
+  font-size: 12px;
+  color: var(--ink-3, #9aa1b5);
+}
+
+.friend-profile-top ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.friend-profile-top li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.friend-profile-top img {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.friend-profile-top li span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.friend-profile-top strong {
+  font-size: 14px;
+  font-weight: 560;
+  color: var(--ink, #fff);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.friend-profile-top small {
+  font-size: 12px;
+  color: var(--ink-3, #9aa1b5);
+}
+
+@media (max-width: 640px) {
+  .friend-profile-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Admin menu (testing goodies) ---------- */
+
+.stage-admin {
+  color: #ffd66b;
+}
+
+.admin-goodies {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-goodie {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: var(--ink, #fff);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.admin-goodie:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.admin-goodie:focus-visible {
+  outline: 2px solid rgba(255, 214, 107, 0.75);
+  outline-offset: 2px;
+}
+
+.admin-goodie-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffd66b;
+  flex: none;
+}
+
+.admin-goodie-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin-goodie-copy strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.admin-goodie-copy small {
+  font-size: 12px;
+  color: var(--ink-3, #9aa1b5);
+  line-height: 1.4;
+}
+
+.admin-goodie.is-danger .admin-goodie-icon {
+  color: #ff8f8f;
+}
+
+.admin-goodie.is-danger:hover {
+  border-color: rgba(255, 120, 120, 0.5);
+}
+
+.admin-hint {
+  margin: 12px 2px 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-3, #9aa1b5);
+}
+
+/* ---------- Lighter film grain: one normal-size tile layer instead of two oversized ones ---------- */
+
+.space-grain,
+.space-grain-top {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background-image: url('/grain.png');
+  background-size: 180px 180px;
+  background-repeat: repeat;
+  animation: grain-jitter 0.9s steps(1) infinite;
+  will-change: auto;
+}
+
+.space-grain-light {
+  opacity: calc(0.72 * var(--grain, 1));
+}
+
+.space-grain-dark {
+  display: none;
+}
+
+.space-grain-top {
+  opacity: calc(0.42 * var(--grain, 1));
+  animation-duration: 1.1s;
+}
+
+@keyframes grain-jitter {
+  0% {
+    background-position: 0 0;
+  }
+  20% {
+    background-position: -23px 17px;
+  }
+  40% {
+    background-position: 31px -29px;
+  }
+  60% {
+    background-position: -41px -11px;
+  }
+  80% {
+    background-position: 13px 37px;
+  }
+  100% {
+    background-position: 0 0;
+  }
+}
+
+/* Halo rings are a layer behind the star button, so they never draw on top of it. */
+.stage-sun {
+  z-index: 1;
+}
+
+.stage-sun-rings {
+  z-index: 0;
+}

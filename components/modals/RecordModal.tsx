@@ -262,9 +262,7 @@ export function RecordModal({ data, initialProjectId, onClose, onComplete }: Rec
 
   return (
     <Modal
-      eyebrow="[ record an idea ]"
-      title="Catch it before it slips away."
-      description="Use your microphone to record a melody, a riff, or a late-night voice memo. It saves straight into your studio."
+      title="Record"
       onClose={onClose}
       size="md"
     >
@@ -273,8 +271,7 @@ export function RecordModal({ data, initialProjectId, onClose, onComplete }: Rec
           <button type="button" className="record-big" onClick={startRecording} aria-label="Start recording">
             <Mic size={30} />
           </button>
-          <strong>Press to start recording</strong>
-          <p>Your browser will ask for microphone access. Nothing leaves your device until you press save.</p>
+          <strong>Tap to record</strong>
           {error ? (
             <div className="form-error" role="alert">
               <AlertCircle size={15} /> {error}
@@ -288,8 +285,7 @@ export function RecordModal({ data, initialProjectId, onClose, onComplete }: Rec
           <span className="record-big is-waiting">
             <Loader2 size={28} className="spin" />
           </span>
-          <strong>Waiting for your microphone…</strong>
-          <p>Allow microphone access in the browser prompt to begin.</p>
+          <strong>Allow microphone access</strong>
         </div>
       )}
 
@@ -327,7 +323,7 @@ export function RecordModal({ data, initialProjectId, onClose, onComplete }: Rec
               <Mic size={24} />
             </div>
             <div className="record-preview-main">
-              <span className="eyebrow">[ new recording ]</span>
+              <span className="eyebrow">New recording</span>
               <strong>
                 {formatDuration(duration)} · {blob ? formatBytes(blob.size) : ''}
               </strong>
@@ -383,9 +379,6 @@ export function RecordModal({ data, initialProjectId, onClose, onComplete }: Rec
         </div>
       )}
 
-      <div className={cn('record-footnote', phase === 'recording' && 'is-hidden')}>
-        <span>Voice memos are saved as private tracks. You can rename, move, or delete them anytime.</span>
-      </div>
     </Modal>
   );
 }

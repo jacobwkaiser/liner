@@ -1,8 +1,10 @@
 export type View =
+  | 'stage'
   | 'home'
   | 'library'
   | 'projects'
   | 'project'
+  | 'track'
   | 'activity'
   | 'starred'
   | 'shares'

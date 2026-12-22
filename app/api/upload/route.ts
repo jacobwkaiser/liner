@@ -9,6 +9,13 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const MAX_BYTES = 160 * 1024 * 1024;
+const MAX_COVER_BYTES = 8 * 1024 * 1024;
+const COVER_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
 
 function cleanPeaks(values: unknown): number[] {
   if (Array.isArray(values) && values.length >= 8) {
@@ -55,6 +62,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Project not found.' }, { status: 404 });
   }
   const folder = folderInput ? db.folders.find((f) => f.id === folderInput) : null;
+  const discRaw = Math.round(Number(form.get('discNumber') ?? 1));
+  const discNumber = project && Number.isFinite(discRaw) ? Math.min(12, Math.max(1, discRaw)) : 1;
   await fs.mkdir(UPLOAD_DIR, { recursive: true });
 
   const added: Track[] = [];
@@ -87,7 +96,26 @@ export async function POST(request: Request) {
     const peaks = cleanPeaks(info.peaks);
     const title = (typeof info.title === 'string' && info.title.trim()) || titleFromFilename(file.name);
     const audioUrl = `/api/media/${storedName}`;
-    const artwork = project?.artwork ?? '/covers/loose.jpg';
+    let artwork = project?.artwork ?? '/covers/aurora.jpg';
+    const coverEntry = form.get(`cover_${i}`);
+    if (coverEntry && typeof coverEntry !== 'string' && coverEntry.size > 0) {
+      const coverExt = COVER_EXT[coverEntry.type];
+      if (!coverExt) {
+        return NextResponse.json(
+          { error: `Cover art for “${file.name}” must be a JPG, PNG, WebP or GIF image.` },
+          { status: 415 },
+        );
+      }
+      if (coverEntry.size > MAX_COVER_BYTES) {
+        return NextResponse.json(
+          { error: `Cover art for “${file.name}” is larger than 8 MB. Use a smaller image.` },
+          { status: 413 },
+        );
+      }
+      const coverName = `cover_${trackId}.${coverExt}`;
+      await fs.writeFile(path.join(UPLOAD_DIR, coverName), Buffer.from(await coverEntry.arrayBuffer()));
+      artwork = `/api/cover/${coverName}`;
+    }
     const version: TrackVersion = {
       id: versionId,
       number: 1,
@@ -97,6 +125,7 @@ export async function POST(request: Request) {
       peaks,
       createdAt: now,
       note: 'Original upload',
+      originalFileName: file.name,
     };
     const track: Track = {
       id: trackId,
@@ -104,8 +133,10 @@ export async function POST(request: Request) {
       artist: db.user.name,
       projectId: project?.id ?? null,
       folderId: folder?.id ?? project?.folderId ?? null,
+      discNumber,
       artwork,
       audioUrl,
+      originalFileName: file.name,
       duration,
       size: file.size,
       mime: file.type || mimeForFile(storedName),
@@ -129,6 +160,7 @@ export async function POST(request: Request) {
   db.tracks.unshift(...added);
   if (project) {
     project.trackIds.push(...added.map((t) => t.id));
+    project.discs = Math.max(project.discs ?? 1, discNumber);
     project.updatedAt = now;
   }
 

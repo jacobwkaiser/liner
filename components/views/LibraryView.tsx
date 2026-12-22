@@ -1,38 +1,53 @@
 'use client';
 
-import { ArrowUpDown, ChevronDown, Mic, Search, Star, Upload, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { formatLongDuration, pluralize, sumDuration } from '@/lib/format';
-import type { LibraryData } from '@/lib/types';
-import type { PlayerController } from '@/lib/useAudioPlayer';
+import { ArrowUpDown, ChevronDown, Pin, Plus, Search, Star, Upload, X } from 'lucide-react';
+import { memo, useMemo, useState } from 'react';
+import { formatLongDuration, pluralize, sumDuration, tracksForProject } from '@/lib/format';
+import type { LibraryData, Track } from '@/lib/types';
+import { ProjectCard } from '../ProjectCard';
 import { TrackTable } from '../TrackTable';
 
 type LibraryViewProps = {
   mode: 'library' | 'starred';
   data: LibraryData;
-  player: PlayerController;
+  currentId: string | null;
+  isPlaying: boolean;
   onPlayTrack: (trackId: string, queueIds: string[]) => void;
-  onToggleFavorite: (trackId: string) => void;
+  onTogglePinTrack: (trackId: string) => void;
+  onTogglePinProject: (projectId: string) => void;
   onOpenTrack: (trackId: string) => void;
+  onOpenSettings: (trackId: string) => void;
   onShareTrack: (trackId: string) => void;
   onUpload: () => void;
   onRecord: () => void;
   onGoLibrary: () => void;
+  onOpenProject: (projectId: string) => void;
+  onPlayProject: (projectId: string, tracks: Track[]) => void;
+  onShareProject: (projectId: string) => void;
+  onEditProject: (projectId: string) => void;
+  onNewProject: () => void;
 };
 
 type SortKey = 'recent' | 'added' | 'title' | 'plays' | 'duration';
 
-export function LibraryView({
+export const LibraryView = memo(function LibraryView({
   mode,
   data,
-  player,
+  currentId,
+  isPlaying,
   onPlayTrack,
-  onToggleFavorite,
+  onTogglePinTrack,
+  onTogglePinProject,
   onOpenTrack,
+  onOpenSettings,
   onShareTrack,
   onUpload,
-  onRecord,
   onGoLibrary,
+  onOpenProject,
+  onPlayProject,
+  onShareProject,
+  onEditProject,
+  onNewProject,
 }: LibraryViewProps) {
   const [query, setQuery] = useState('');
   const [projectFilter, setProjectFilter] = useState<string>('all');
@@ -40,7 +55,8 @@ export function LibraryView({
 
   const baseTracks = useMemo(() => {
     const active = data.tracks.filter((t) => !t.deletedAt);
-    return mode === 'starred' ? active.filter((t) => t.favorite) : active;
+    // The Rated view holds the tracks you gave your own stars to.
+    return mode === 'starred' ? active.filter((t) => (t.rating ?? 0) > 0) : active;
   }, [data.tracks, mode]);
 
   const projectsById = useMemo(
@@ -64,6 +80,9 @@ export function LibraryView({
     });
     const sorted = [...list];
     sorted.sort((a, b) => {
+      // Pinned tracks sit above the rest, whatever the sort order.
+      const pin = Number(!!b.pinned) - Number(!!a.pinned);
+      if (pin !== 0) return pin;
       switch (sort) {
         case 'added':
           return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
@@ -81,6 +100,22 @@ export function LibraryView({
   }, [baseTracks, projectFilter, projectsById, query, sort]);
 
   const isFiltered = query.trim() !== '' || projectFilter !== 'all' || sort !== 'recent';
+  const activeProjects = useMemo(
+    () =>
+      data.projects
+        .filter((p) => !p.deletedAt)
+        .sort((a, b) => {
+          const pin = Number(!!b.pinned) - Number(!!a.pinned);
+          if (pin !== 0) return pin;
+          return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+        }),
+    [data.projects],
+  );
+  // A quick shelf for pinned items, shown only on the full library with no filters on.
+  const pinnedTracks = useMemo(() => data.tracks.filter((t) => !t.deletedAt && t.pinned), [data.tracks]);
+  const pinnedProjects = activeProjects.filter((p) => p.pinned);
+  const showPinned = query.trim() === '' && projectFilter === 'all';
+
   const clearFilters = () => {
     setQuery('');
     setProjectFilter('all');
@@ -91,33 +126,95 @@ export function LibraryView({
     <div className="view library-view">
       <header className="page-head">
         <div>
-          <span className="eyebrow">[{mode === 'starred' ? 'favourites' : 'your collection'}]</span>
-          {mode === 'starred' ? (
-            <h1>
-              The ones you <em>keep close.</em>
-            </h1>
-          ) : (
-            <h1>
-              Every track, <em>one place.</em>
-            </h1>
-          )}
+          <h1>{mode === 'starred' ? 'Rated' : 'Library'}</h1>
           <p className="page-lede">
-            {mode === 'starred'
-              ? `${pluralize(baseTracks.length, 'track')} you starred for quick access.`
-              : `${pluralize(baseTracks.length, 'track')} · ${formatLongDuration(sumDuration(baseTracks))} · Safe and private.`}
+            {pluralize(baseTracks.length, 'track')} · {formatLongDuration(sumDuration(baseTracks))}
           </p>
         </div>
-        {mode === 'library' && (
-          <div className="page-head-actions">
-            <button type="button" className="btn btn-outline" onClick={onRecord}>
-              <Mic size={16} /> Record
-            </button>
-            <button type="button" className="btn btn-primary" onClick={onUpload}>
-              <Upload size={16} /> Upload tracks
+      </header>
+
+      {mode === 'library' && showPinned && (pinnedTracks.length > 0 || pinnedProjects.length > 0) && (
+        <section className="library-section library-pinned" aria-label="Pinned">
+          <div className="section-head">
+            <h2 className="library-pinned-title">
+              <Pin size={15} fill="currentColor" /> Pinned
+            </h2>
+          </div>
+          {pinnedProjects.length > 0 && (
+            <div className="project-grid">
+              {pinnedProjects.map((project) => {
+                const tracks = tracksForProject(data.tracks, project.id);
+                return (
+                  <ProjectCard
+                    key={project.id}
+                    project={project}
+                    tracks={tracks}
+                    folderName={null}
+                    onOpen={() => onOpenProject(project.id)}
+                    onPlayAll={() => onPlayProject(project.id, tracks)}
+                    onShare={() => onShareProject(project.id)}
+                    onEdit={() => onEditProject(project.id)}
+                    onTogglePin={() => onTogglePinProject(project.id)}
+                  />
+                );
+              })}
+            </div>
+          )}
+          {pinnedTracks.length > 0 && (
+            <TrackTable
+              tracks={pinnedTracks}
+              projects={data.projects}
+              shares={data.shares}
+              currentId={currentId}
+              isPlaying={isPlaying}
+              onPlayTrack={onPlayTrack}
+              onTogglePinTrack={onTogglePinTrack}
+              onOpenTrack={onOpenTrack}
+              onOpenSettings={onOpenSettings}
+              onShareTrack={onShareTrack}
+              showProject
+              showHeader={false}
+              className="card-table pinned-track-table"
+            />
+          )}
+        </section>
+      )}
+
+      {mode === 'library' && (
+        <section className="library-section" aria-label="Projects">
+          <div className="section-head">
+            <h2>Projects</h2>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onNewProject}>
+              <Plus size={15} /> New project
             </button>
           </div>
-        )}
-      </header>
+          {activeProjects.length > 0 ? (
+            <div className="project-grid">
+              {activeProjects.map((project) => {
+                const tracks = tracksForProject(data.tracks, project.id);
+                return (
+                  <ProjectCard
+                    key={project.id}
+                    project={project}
+                    tracks={tracks}
+                    folderName={null}
+                    onOpen={() => onOpenProject(project.id)}
+                    onPlayAll={() => onPlayProject(project.id, tracks)}
+                    onShare={() => onShareProject(project.id)}
+                    onEdit={() => onEditProject(project.id)}
+                    onTogglePin={() => onTogglePinProject(project.id)}
+                  />
+                );
+              })}
+            </div>
+          ) : (
+            <p className="muted">No projects yet. Group tracks into one when you are ready.</p>
+          )}
+          <div className="section-head library-tracks-head">
+            <h2>Tracks</h2>
+          </div>
+        </section>
+      )}
 
       <div className="library-toolbar">
         <label className="filter-search">
@@ -125,7 +222,7 @@ export function LibraryView({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter by title, project, key, or note"
+            placeholder="Filter"
             aria-label="Filter tracks"
           />
           {query && (
@@ -154,55 +251,16 @@ export function LibraryView({
         </div>
       </div>
 
-      <div className="folder-pills library-filters" role="tablist" aria-label="Filter by project">
-        <button
-          type="button"
-          className={`filter-pill ${projectFilter === 'all' ? 'is-active' : ''}`}
-          onClick={() => setProjectFilter('all')}
-        >
-          All <span>{baseTracks.length}</span>
-        </button>
-        {data.projects
-          .filter((p) => !p.deletedAt)
-          .map((p) => {
-            const count = baseTracks.filter((t) => t.projectId === p.id).length;
-            if (!count) return null;
-            return (
-              <button
-                type="button"
-                key={p.id}
-                className={`filter-pill ${projectFilter === p.id ? 'is-active' : ''}`}
-                onClick={() => setProjectFilter(p.id)}
-              >
-                {p.title} <span>{count}</span>
-              </button>
-            );
-          })}
-        {baseTracks.some((t) => !t.projectId) && (
-          <button
-            type="button"
-            className={`filter-pill ${projectFilter === 'none' ? 'is-active' : ''}`}
-            onClick={() => setProjectFilter('none')}
-          >
-            Singles <span>{baseTracks.filter((t) => !t.projectId).length}</span>
-          </button>
-        )}
-        {isFiltered && (
-          <button type="button" className="filter-clear" onClick={clearFilters}>
-            Clear filters <X size={13} />
-          </button>
-        )}
-      </div>
-
       <TrackTable
         tracks={visibleTracks}
         projects={data.projects}
         shares={data.shares}
-        currentId={player.currentId}
-        isPlaying={player.isPlaying}
+        currentId={currentId}
+        isPlaying={isPlaying}
         onPlayTrack={onPlayTrack}
-        onToggleFavorite={onToggleFavorite}
+        onTogglePinTrack={onTogglePinTrack}
         onOpenTrack={onOpenTrack}
+        onOpenSettings={onOpenSettings}
         onShareTrack={onShareTrack}
         showProject
         showHeader
@@ -213,8 +271,8 @@ export function LibraryView({
               <span className="empty-icon">
                 <Star size={26} />
               </span>
-              <h2>Nothing starred yet.</h2>
-              <p>Tap the star beside any track to keep it close at hand.</p>
+              <h2>Nothing rated yet.</h2>
+              <p>Give a track 1 to 5 stars on its page or in the player to keep it here.</p>
               <button type="button" className="btn btn-primary" onClick={onGoLibrary}>
                 Open your library
               </button>
@@ -246,4 +304,4 @@ export function LibraryView({
       />
     </div>
   );
-}
+});

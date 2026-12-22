@@ -9,27 +9,18 @@ import {
   Play,
   Repeat,
   Repeat1,
-  RotateCcw,
   Shuffle,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
-  Star,
   Volume2,
   X,
 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import {
-  clamp,
-  cn,
-  formatBytes,
-  formatDuration,
-  formatPitch,
-  formatRelative,
-  pluralize,
-} from '@/lib/format';
+import { clamp, cn, formatBytes, formatDuration, formatRelative, pluralize } from '@/lib/format';
 import type { Project } from '@/lib/types';
 import type { PlayerController } from '@/lib/useAudioPlayer';
+import { StarRating } from './StarRating';
 import { Waveform } from './Waveform';
 
 type PlayerProps = {
@@ -37,8 +28,11 @@ type PlayerProps = {
   projects: Project[];
   expanded: boolean;
   onExpandedChange: (open: boolean) => void;
-  onToggleFavorite: (trackId: string) => void;
+  /** Sets your own star rating for a track. 0 clears it. */
+  onSetRating: (trackId: string, rating: number) => void;
   onOpenTrack: (trackId: string) => void;
+  onOpenSettings: (trackId: string) => void;
+  onOpenProject: (projectId: string) => void;
   onShareTrack: (trackId: string) => void;
 };
 
@@ -118,8 +112,10 @@ export function Player({
   projects,
   expanded,
   onExpandedChange,
-  onToggleFavorite,
+  onSetRating,
   onOpenTrack,
+  onOpenSettings,
+  onOpenProject,
   onShareTrack,
 }: PlayerProps) {
   const track = player.currentTrack;
@@ -184,17 +180,17 @@ export function Player({
               </button>
               <span className="pd-sub">
                 {project ? project.title : 'Single'} · v{track.version}
+                {player.speed !== 1 ? ` · ${player.speed.toFixed(2)}×` : ''}
               </span>
             </div>
-            <button
-              type="button"
-              className={cn('icon-btn pd-btn pd-star', track.favorite && 'is-fav')}
-              onClick={() => onToggleFavorite(track.id)}
-              aria-label={track.favorite ? 'Unstar track' : 'Star track'}
-              title={track.favorite ? 'Remove from Starred' : 'Add to Starred'}
-            >
-              <Star size={16} fill={track.favorite ? 'currentColor' : 'none'} />
-            </button>
+            <span className="pd-rate" title={track.rating ? `Your rating: ${track.rating} of 5 stars` : 'Rate this track from 1 to 5 stars'}>
+              <StarRating
+                value={track.rating ?? 0}
+                onChange={(next) => onSetRating(track.id, next)}
+                size={14}
+                label={`Rate ${track.title} from 1 to 5 stars`}
+              />
+            </span>
           </div>
 
           <div className="pd-center">
@@ -296,9 +292,10 @@ export function Player({
                   className="icon-btn bordered"
                   onClick={() => {
                     onExpandedChange(false);
-                    onOpenTrack(track.id);
+                    onOpenSettings(track.id);
                   }}
-                  title="Track details"
+                  title="Track settings"
+                  aria-label="Track settings"
                 >
                   <SlidersHorizontal size={16} />
                 </button>
@@ -326,7 +323,7 @@ export function Player({
                       className="np-project-link"
                       onClick={() => {
                         onExpandedChange(false);
-                        onOpenTrack(track.id);
+                        onOpenProject(project.id);
                       }}
                     >
                       {project.title} <ArrowUpRight size={14} />
@@ -407,59 +404,7 @@ export function Player({
                   <span className="np-volume-val">{Math.round(player.volume * 100)}%</span>
                 </div>
 
-                <div className="np-tune-grid">
-                  <div className="np-card">
-                    <div className="np-card-head">
-                      <span className="eyebrow">[ tape control ]</span>
-                      {(player.speed !== 1 || player.pitch !== 0) && (
-                        <button type="button" className="text-link sm" onClick={player.resetSpeed}>
-                          <RotateCcw size={12} /> Reset
-                        </button>
-                      )}
-                    </div>
-                    <div className="np-slider-row">
-                      <div className="np-slider-label">
-                        <span>Speed</span>
-                        <strong>{player.speed.toFixed(2)}×</strong>
-                      </div>
-                      <input
-                        type="range"
-                        min={0.5}
-                        max={1.5}
-                        step={0.01}
-                        value={player.speed}
-                        onChange={(e) => player.setSpeed(Number(e.target.value))}
-                        aria-label="Playback speed"
-                      />
-                      <div className="np-slider-scale">
-                        <span>0.5×</span>
-                        <span>1×</span>
-                        <span>1.5×</span>
-                      </div>
-                    </div>
-                    <div className="np-slider-row">
-                      <div className="np-slider-label">
-                        <span>Pitch</span>
-                        <strong>{formatPitch(player.pitch)}</strong>
-                      </div>
-                      <input
-                        type="range"
-                        min={-6}
-                        max={6}
-                        step={1}
-                        value={player.pitch}
-                        onChange={(e) => player.setPitch(Number(e.target.value))}
-                        aria-label="Pitch shift in semitones"
-                      />
-                      <div className="np-slider-scale">
-                        <span>−6 st</span>
-                        <span>Original</span>
-                        <span>+6 st</span>
-                      </div>
-                    </div>
-                    <p className="np-fineprint">Tape-style: shifting the pitch also moves the speed.</p>
-                  </div>
-
+                <div className="np-tune-grid single">
                   <div className="np-card">
                     <div className="np-card-head">
                       <span className="eyebrow">[ a–b loop ]</span>
