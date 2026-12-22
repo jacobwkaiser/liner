@@ -6,7 +6,6 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_CUSTOMIZATION,
   isDefaultCustomization,
-  pathDash,
   readCustomization,
   saveCustomization,
   stageCssVars,
@@ -103,11 +102,59 @@ const RING_SPECS: [number, number][] = [
   [1.42, 0.4],
   [1.2, 0.46],
 ];
+const RING_WIDTH = [2.8, 6, 2.2, 2];
+const RING_ALPHA = [0.55, 0.2, 0.42, 0.32];
 const INTRO = { stackAt: 1100, pop: 280, hold: 320, fly: 1150, spread: 350 };
 let introPlayed = false; // play once per page load, not every time you come back home
 
 const SHUFFLE_GLYPHS = 'abcdefghijklmnopqrstuvwxyz0123456789&%$#@+*';
 const randomGlyph = () => SHUFFLE_GLYPHS[Math.floor(Math.random() * SHUFFLE_GLYPHS.length)];
+
+/** '#rrggbb' to 'r, g, b' for canvas colours. */
+function hexRgbStr(hex: string): string {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+  if (!m) return '255, 176, 80';
+  return `${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}`;
+}
+
+/** The star shop Holo orbit shifts through a few bright colours over six seconds. */
+function holoColor(time: number): string {
+  const stops = [
+    [123, 232, 255],
+    [181, 155, 255],
+    [255, 155, 220],
+    [255, 205, 150],
+    [123, 232, 255],
+  ];
+  const f = (((time / 6) % 1) + 1) % 1;
+  const seg = f * 4;
+  const i = Math.min(3, Math.floor(seg));
+  const k = seg - i;
+  const a = stops[i];
+  const b = stops[i + 1];
+  return `rgb(${Math.round(a[0] + (b[0] - a[0]) * k)}, ${Math.round(a[1] + (b[1] - a[1]) * k)}, ${Math.round(a[2] + (b[2] - a[2]) * k)})`;
+}
+
+/** Small cached sparkle image for distant tracks, drawn on the orbit canvas. */
+let starSpriteCache: HTMLCanvasElement | null = null;
+function starSprite(): HTMLCanvasElement | null {
+  if (starSpriteCache) return starSpriteCache;
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.16, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.3, 'rgba(196,214,255,0.6)');
+  grad.addColorStop(0.52, 'rgba(170,195,255,0.16)');
+  grad.addColorStop(1, 'rgba(160,190,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  starSpriteCache = c;
+  return c;
+}
 
 /** The name scrambles for a moment, settles letter by letter, then turns into the orbit logo. */
 function ShuffleWord({ leaving }: { leaving: boolean }) {
@@ -268,13 +315,13 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
   const canvasRef = useRef<HTMLDivElement>(null);
   const coverRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const metaRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-  const starRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const sunRefs = useRef<(HTMLDivElement | null)[]>([]);
   const sunGlobes = useRef<Array<SunGlobe | null>>([]);
-  // Each sun's halo ring drawing, redrawn from 3D every frame so the rings follow the camera.
-  const sunRingRefs = useRef<Array<SVGSVGElement | null>>([]);
-  const ringsRef = useRef<SVGSVGElement>(null);
-  const ringRefs = useRef<(SVGPathElement | null)[]>([]);
+  // Each sun's halo rings are a small canvas drawn live from 3D behind the star.
+  const sunRingRefs = useRef<Array<HTMLCanvasElement | null>>([]);
+  const sunRingCtx = useRef<Array<CanvasRenderingContext2D | null>>([]);
+  // Orbit lines and distant track stars share one canvas behind the covers.
+  const ringsRef = useRef<HTMLCanvasElement>(null);
   // Camera orbiting the sun: yaw goes all the way round, pitch tilts up and down. t* are targets.
   const camRef = useRef({ yaw: 0, pitch: PITCH0, ty: 0, tp: PITCH0, vy: 0, vp: 0, dragging: false });
   const modeRef = useRef(mode);
@@ -485,8 +532,17 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
       h = scroller.clientHeight;
     });
     resizeObserver.observe(scroller);
-    // Ring shapes only change when the camera or the look changes, so remember what was drawn.
-    const ringKeys: string[] = [];
+    // The orbit canvas only redraws when the camera or the look changes.
+    let ringCam = '';
+    // Reused each frame so the loop does not build a new array every time.
+    const sysVis: number[] = [];
+    // Distant track stars wait here until the orbit canvas paints them (x, y, size, alpha).
+    const starQueue: number[] = [];
+    // The sky's zoom and pan variables are written straight onto the two layers that use
+    // them, so changing them does not restyle the whole sky.
+    let skyHost: HTMLElement | null = null;
+    let skyNebula: HTMLElement | null = null;
+    let skyStarsEl: HTMLElement | null = null;
 
     const n = orbits.filter((o) => o.own).length;
     const per = Math.min(100, 900 / Math.max(n, 1));
@@ -504,12 +560,22 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
     const frame = (now: number) => {
       const dt = now - last;
       last = now;
+      frameNo++;
       // A frame is late when the next callback comes late (dt) or when the browser
       // reaches this callback late (lag). Several late frames in a row mean the device
       // is struggling, so switch to the lighter effects. Ignore very long gaps from
       // tab switches and give the first half second of the page some slack.
       const lag = performance.now() - now;
-      if (!reduce && !liteRef.current && now - start > 500) {
+      const camNow = camRef.current;
+      // Do not change the effects while the camera is moving. Flipping to the lighter
+      // look in the middle of a zoom looks like a glitch or a flicker.
+      const zoomNow = zoomRef.current;
+      const inGesture =
+        camNow.dragging ||
+        Math.abs(zoomNow.target - zoomNow.cur) > 0.01 ||
+        Math.abs(camNow.ty - camNow.yaw) > 0.004 ||
+        Math.abs(camNow.tp - camNow.pitch) > 0.004;
+      if (!reduce && !liteRef.current && !inGesture && now - start > 500) {
         const slow = (dt > 34 && dt < 500) || (lag > 45 && lag < 500);
         if (slow) slowStreak++;
         else if (dt <= 34 && lag <= 45) slowStreak = Math.max(0, slowStreak - 2);
@@ -582,6 +648,13 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
       manualFocus.y += (fp[1] - manualFocus.y) * fk;
       manualFocus.z += (fp[2] - manualFocus.z) * fk;
       const cam = camRef.current;
+      // True while the camera or zoom is moving. Used to skip costly work mid-gesture.
+      const moving =
+        introOn ||
+        !!stopRef.current ||
+        Math.abs(zoom.target - zoom.cur) > 0.01 ||
+        Math.abs(cam.ty - cam.yaw) > 0.004 ||
+        Math.abs(cam.tp - cam.pitch) > 0.004;
       if (set.motion.autoOrbit && !reduce && !cam.dragging && !stopRef.current && !introOn && modeRef.current !== 'grid') {
         // dt is in milliseconds; a full slow circle takes a few minutes at 1x. Cap a long
         // pause (tab switch) so the camera never leaps forward when the tab wakes up.
@@ -652,17 +725,33 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
       const panxStr = String(Math.round(Math.sin(yaw) * 600));
       const panyStr = String(Math.round((pitch - PITCH0) * 500));
       if (stageEl) {
-        if (zoomStr !== lastZoom) {
-          lastZoom = zoomStr;
-          stageEl.style.setProperty('--zoom', zoomStr);
+        if (!skyHost || !skyHost.isConnected) {
+          // The sky is replaced when the look changes, so find its pieces again.
+          skyHost = stageEl.querySelector<HTMLElement>('.stage-sky');
+          skyNebula = skyHost?.querySelector<HTMLElement>('.space-nebula') ?? null;
+          skyStarsEl = skyHost?.querySelector<HTMLElement>('.space-stars') ?? null;
+          lastZoom = '';
+          lastPanx = '';
+          lastPany = '';
         }
-        if (panxStr !== lastPanx) {
-          lastPanx = panxStr;
-          stageEl.style.setProperty('--panx', panxStr);
-        }
-        if (panyStr !== lastPany) {
-          lastPany = panyStr;
-          stageEl.style.setProperty('--pany', panyStr);
+        // The nebula is a heavy layer, so while moving it only repositions every other frame.
+        // The last value is always written once the camera settles.
+        if (!moving || (frameNo & 1) === 0) {
+          if (zoomStr !== lastZoom) {
+            lastZoom = zoomStr;
+            skyNebula?.style.setProperty('--zoom', zoomStr);
+            skyStarsEl?.style.setProperty('--zoom', zoomStr);
+          }
+          if (panxStr !== lastPanx) {
+            lastPanx = panxStr;
+            skyNebula?.style.setProperty('--panx', panxStr);
+            skyStarsEl?.style.setProperty('--panx', panxStr);
+          }
+          if (panyStr !== lastPany) {
+            lastPany = panyStr;
+            skyNebula?.style.setProperty('--pany', panyStr);
+            skyStarsEl?.style.setProperty('--pany', panyStr);
+          }
         }
         const off = manualFocus.sys !== 0 || Math.abs(zoom.target) > 0.05 || Math.abs(Math.sin(cam.ty / 2)) > 0.01 || Math.abs(cam.tp - PITCH0) > 0.02;
         const offStr = off ? '1' : '0';
@@ -714,16 +803,21 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
         return [x1, py * cosP + z1 * sinP, -py * sinP + z1 * cosP];
       };
       const stack: { zc: number; z: number; els: (HTMLElement | null)[] }[] = [];
+      starQueue.length = 0;
 
       // Other systems only show up once you've pulled far back (or are flying to them); then
       // your own planets thin out to stars and you're left with a small sun among others.
       const reveal = smooth(clamp01((D - 38) / 30));
       const collapse = clamp01((110 - D) / 50);
-      const sysVis = systems.map((sy) => {
+      sysVis.length = systems.length;
+      for (let si = 0; si < systems.length; si++) {
+        const sy = systems[si];
         const near = clamp01(1 - Math.hypot(foc.x - sy.pos[0], foc.y - sy.pos[1], foc.z - sy.pos[2]) / 55);
-        return Math.max(reveal, near);
-      });
+        sysVis[si] = Math.max(reveal, near);
+      }
 
+      // While the camera is moving, the cover depth blur stays off: changing blur filters on
+      // many covers every frame is very costly and made zooming stutter.
       orbits.forEach((o, i) => {
         const cover = coverRefs.current.get(o.id);
         const meta = metaRefs.current.get(o.id);
@@ -735,8 +829,6 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
           setCss(cover, 'opacity', '0');
           setCss(cover, 'pointerEvents', 'none');
           setCss(meta, 'visibility', 'hidden');
-          const hidden = starRefs.current.get(o.id);
-          if (hidden) setCss(hidden, 'opacity', '0');
           return;
         }
 
@@ -805,31 +897,39 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
           if (f < 0.02) introZ = 100 + i;
           hideMeta = hideMeta || f < 0.9;
         }
+        // Distant tracks are just small sparkles. They go on the orbit canvas, so they
+        // never need DOM writes or their own page layers.
+        const showStar = !introOn && e < 0.02 ? starA * vis * collapse : 0;
+        if (showStar > 0.001) starQueue.push(x, y, 5 + 12 * m, showStar);
+
+        // A cover that is fully faded out (faraway tracks at galaxy view) needs no
+        // movement, blur or stacking work at all.
+        if (baseOpacity < 0.004 && e < 0.02 && !shot) {
+          setCss(cover, 'opacity', '0');
+          setCss(cover, 'pointerEvents', 'none');
+          setCss(meta, 'visibility', 'hidden');
+          return;
+        }
         const px = s * BASE;
 
         setCss(cover, 'transform', `translate3d(${x - BASE / 2}px, ${y - BASE / 2}px, 0) rotate(${rot.toFixed(2)}deg) scale(${s})`);
-        setCss(cover, 'opacity', String(opacity));
+        setCss(cover, 'opacity', opacity.toFixed(3));
         // Round the blur so the cover is not re-blurred every single frame.
-        const qBlur = liteRef.current || blur < 0.3 ? 0 : Math.round(blur * 4) / 4;
+        const qBlur = liteRef.current || moving || blur < 0.3 ? 0 : Math.round(blur * 4) / 4;
         setCss(cover, 'filter', qBlur === 0 ? 'none' : `blur(${qBlur.toFixed(2)}px)`);
         setCss(cover, '--b', e.toFixed(3));
 
-        const metaWidth = o === subject ? px : Math.max(px, 132);
-        setCss(meta, 'transform', `translate3d(${x - px / 2}px, ${y + px / 2 + 12}px, 0)`);
-        setCss(meta, 'width', `${Math.round(metaWidth)}px`);
-        setCss(meta, 'visibility', hideMeta ? 'hidden' : '');
-        setCss(meta, '--b', e.toFixed(3));
-        stack.push({ zc, z: introZ, els: [cover, meta] });
-
-        const star = starRefs.current.get(o.id);
-        if (star) {
-          const showStar = !introOn && e < 0.02 ? starA * vis * collapse : 0;
-          const sp = 5 + 12 * m;
-          setCss(star, 'opacity', showStar.toFixed(3));
-          setCss(star, 'width', `${sp.toFixed(1)}px`);
-          setCss(star, 'height', `${sp.toFixed(1)}px`);
-          setCss(star, 'transform', `translate3d(${(x - sp / 2).toFixed(1)}px, ${(y - sp / 2).toFixed(1)}px, 0)`);
+        if (hideMeta) {
+          // A hidden name needs no layout or movement work at all.
+          setCss(meta, 'visibility', 'hidden');
+        } else {
+          const metaWidth = o === subject ? px : Math.max(px, 132);
+          setCss(meta, 'transform', `translate3d(${x - px / 2}px, ${y + px / 2 + 12}px, 0)`);
+          setCss(meta, 'width', `${Math.round(metaWidth)}px`);
+          setCss(meta, 'visibility', '');
+          setCss(meta, '--b', e.toFixed(3));
         }
+        stack.push({ zc, z: introZ, els: [cover, meta] });
       });
 
       // Every system has a sun. The one you're visiting sits dead centre; the rest are small
@@ -851,49 +951,77 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
         const fade = shot ? lerp(1, smooth(clamp01((zcs - 2) / 4)), shot.framing) : 1;
         const visible = sysVis[si] * passing * fade * (hero ? 1 : 1 - (shot?.emphasis ?? 0) * 0.68);
         const globe = sunGlobes.current[si];
-        if (globe && visible > 0.02) globe.update(yaw, pitch, spinTime);
+        // Pass the on-screen size so the globe never has to read layout in the frame loop.
+        // Skip redrawing stars that are only tiny dots on screen (not the one in view),
+        // so zooming out to the galaxy does not redraw seven spheres every frame.
+        // At rest the slow surface spin only needs every other frame. While the camera
+        // moves, every frame draws so dragging and zooming stay perfectly smooth.
+        if (globe && visible > 0.02 && (focused ? ss * SUN >= 34 : ss * SUN >= 56) && (moving || (frameNo & 1) === 0)) {
+          globe.update(yaw, pitch, spinTime, SUN * ss, !moving);
+        }
         // Halo rings are real 3D rings around the star, drawn into the sun's own small SVG.
         // They turn with the star's surface spin, drift slowly, and follow the camera like
         // the orbits do, so dragging the view changes where they sit.
         const sunLook = starLookFor(si).sun;
-        const ringSvg = sunRingRefs.current[si];
-        if (ringSvg) {
+        const ringCanvas = sunRingRefs.current[si];
+        if (ringCanvas) {
           if (sunLook.rings && visible > 0.02) {
-            if (ringSvg.style.display !== 'block') ringSvg.style.display = 'block';
-            const spinChurn = Math.min(2.5, Math.max(0.15, sunLook.churn));
-            const spinRad = spinTime * 0.08 * spinChurn;
-            const paths = ringSvg.children;
-            for (let ri = 0; ri < paths.length && ri < RING_SPECS.length; ri++) {
-              const spec = RING_SPECS[ri];
-              const rad = spec[0] * (1 + 0.035 * Math.sin(time * 0.9 + ri * 1.7));
-              const turn = spinRad + (ri % 2 ? -1 : 1) * (0.1 + ri * 0.035) * time;
-              const inc = spec[1] + Math.sin(time * (0.25 + ri * 0.06) + ri) * 0.1;
-              const sinI = Math.sin(inc);
-              const cosI = Math.cos(inc);
-              const sinT = Math.sin(turn);
-              const cosT = Math.cos(turn);
-              let d = '';
-              for (let k = 0; k <= 40; k++) {
-                const a = (k / 40) * Math.PI * 2;
-                const x0 = rad * Math.cos(a);
-                const z0 = rad * Math.sin(a);
-                const z1 = z0 * cosI;
-                const x2 = x0 * cosT + z1 * sinT;
-                const z2 = -x0 * sinT + z1 * cosT;
-                const [vx, vy] = view(x2, z0 * sinI, z2);
-                d += `${k ? 'L' : 'M'}${(vx * 50).toFixed(1)} ${(-vy * 50).toFixed(1)}`;
+            if (ringCanvas.style.display !== 'block') ringCanvas.style.display = 'block';
+            // The drift is slow, so every second or third frame looks the same.
+            if (frameNo % (moving ? 3 : 2) === 0) {
+              let rg = sunRingCtx.current[si];
+              if (!rg && ringCanvas) {
+                rg = ringCanvas.getContext('2d');
+                sunRingCtx.current[si] = rg;
               }
-              paths[ri].setAttribute('d', `${d}Z`);
+              if (rg) {
+                rg.clearRect(0, 0, 200, 200);
+                const spinChurn = Math.min(2.5, Math.max(0.15, sunLook.churn));
+                const spinRad = spinTime * 0.08 * spinChurn;
+                const glowRgb = hexRgbStr(sunLook.glow);
+                rg.lineCap = 'round';
+                for (let ri = 0; ri < RING_SPECS.length; ri++) {
+                  const spec = RING_SPECS[ri];
+                  const rad = spec[0] * (1 + 0.035 * Math.sin(time * 0.9 + ri * 1.7));
+                  const turn = spinRad + (ri % 2 ? -1 : 1) * (0.1 + ri * 0.035) * time;
+                  const inc = spec[1] + Math.sin(time * (0.25 + ri * 0.06) + ri) * 0.1;
+                  const sinI = Math.sin(inc);
+                  const cosI = Math.cos(inc);
+                  const sinT = Math.sin(turn);
+                  const cosT = Math.cos(turn);
+                  rg.beginPath();
+                  for (let k = 0; k <= 28; k++) {
+                    const a = (k / 28) * Math.PI * 2;
+                    const x0 = rad * Math.cos(a);
+                    const z0 = rad * Math.sin(a);
+                    const z1 = z0 * cosI;
+                    const x2 = x0 * cosT + z1 * sinT;
+                    const z2 = -x0 * sinT + z1 * cosT;
+                    const y2 = z0 * sinI;
+                    const vx = x2 * cosY + z2 * sinY;
+                    const vz = -x2 * sinY + z2 * cosY;
+                    const vy = y2 * cosP + vz * sinP;
+                    if (k === 0) rg.moveTo(100 + vx * 50, 100 - vy * 50);
+                    else rg.lineTo(100 + vx * 50, 100 - vy * 50);
+                  }
+                  rg.closePath();
+                  rg.strokeStyle = `rgba(${glowRgb}, ${RING_ALPHA[ri]})`;
+                  rg.lineWidth = RING_WIDTH[ri];
+                  rg.stroke();
+                }
+              }
             }
-          } else if (ringSvg.style.display !== 'none') {
-            ringSvg.style.display = 'none';
+          } else if (ringCanvas.style.display !== 'none') {
+            ringCanvas.style.display = 'none';
           }
         }
         setCss(el, 'transform', `translate3d(${cx + sx * fs - SUN / 2}px, ${cy - sy2 * fs - SUN / 2}px, 0) scale(${ss.toFixed(3)})`);
         setCss(el, '--vis', visible.toFixed(3));
         // keep the name readable however small the sun gets
-        setCss(el, '--inv', Math.min(4, 1 / ss).toFixed(3));
-        setCss(el, '--gap', (4 + 14 / ss).toFixed(1));
+        // Snap the label scale and gap to small steps: changing them every tiny bit of zoom
+        // makes the text re-rasterise and flicker on some screens.
+        setCss(el, '--inv', (Math.round(Math.min(4, 1 / ss) * 20) / 20).toFixed(2));
+        setCss(el, '--gap', String(Math.round(4 + 14 / ss)));
         setCss(el, 'pointerEvents', visible < 0.4 ? 'none' : '');
         const labelOn =
           shot?.ready && destination
@@ -907,9 +1035,8 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
         stack.push({ zc: zcs, z: hero && shot?.ready ? 500 : 0, els: [el] });
       });
 
-      // Faint rings show where each track travels. They redraw every other frame:
-      // the camera moves slowly, so this looks the same and does half the work.
-      frameNo++;
+      // Faint orbit rings and distant track stars are painted on one canvas. This is much
+      // faster than updating a few dozen SVG paths on every frame.
       const rings = ringsRef.current;
       if (rings) {
         const ringOp = introOn ? '0' : String(1 - progress);
@@ -917,39 +1044,93 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
           lastRingOpacity = ringOp;
           rings.style.opacity = ringOp;
         }
-        if (reduce || (frameNo & 1) === 1) {
-          const camKey = `${w.toFixed(0)}x${h.toFixed(0)}|${yaw.toFixed(3)}|${pitch.toFixed(3)}|${D.toFixed(1)}|${foc.x.toFixed(1)},${foc.y.toFixed(1)},${foc.z.toFixed(1)}`;
-          orbits.forEach((o, i) => {
-            const path = ringRefs.current[i];
-            if (!path) return;
-            const a = sysVis[o.sys] * collapse;
-            const ol = lookFor(o.sys).orbits;
-            const key = `${camKey}|${a.toFixed(3)}|${ol.spread.toFixed(3)}|${ol.tilt.toFixed(3)}|${ol.height.toFixed(3)}|${ol.flat.toFixed(3)}`;
-            if (ringKeys[i] === key) return;
-            ringKeys[i] = key;
-            if (a < 0.01) {
-              setCss(path, 'opacity', '0');
-              return;
-            }
-            setCss(path, 'opacity', a.toFixed(3));
-            const sp = systems[o.sys].pos;
-            const oo = flatOrbit(o, ol.flat);
-            let d = '';
-            let pen = false;
-            for (let k = 0; k <= 48; k++) {
-              const [qx, qy, qz] = orbitPoint(oo, (k / 48) * Math.PI * 2, ol.spread, ol.tilt, ol.height);
-              const [rx, ry, rz] = view(qx + sp[0] - foc.x, qy + sp[1] - foc.y, qz + sp[2] - foc.z);
-              const zr = D + rz;
-              if (zr < 1) {
-                pen = false;
-                continue;
+        const camKey = `${w.toFixed(0)}x${h.toFixed(0)}|${yaw.toFixed(4)}|${pitch.toFixed(4)}|${D.toFixed(3)}|${foc.x.toFixed(2)},${foc.y.toFixed(2)},${foc.z.toFixed(2)}|${F.toFixed(2)}|${cx.toFixed(1)},${cy.toFixed(1)}|${collapse.toFixed(3)}|${set.orbits.spread.toFixed(3)},${set.orbits.tilt.toFixed(3)},${set.orbits.height.toFixed(3)},${set.orbits.flat.toFixed(3)}|${galaxyRef.current ? 1 : 0}|${orbits.length}`;
+        const holoOn = !introOn && progress < 0.02 && lookFor(0).orbits.holo && sysVis[0] * collapse > 0.015;
+        if (camKey !== ringCam || starQueue.length > 0 || holoOn) {
+          ringCam = camKey;
+          const cw = Math.max(1, Math.round(w));
+          const ch = Math.max(1, Math.round(h));
+          const rdpr = Math.min(2, window.devicePixelRatio || 1);
+          const bw = Math.round(cw * rdpr);
+          const bh = Math.round(ch * rdpr);
+          if (rings.width !== bw || rings.height !== bh) {
+            rings.width = bw;
+            rings.height = bh;
+          }
+          const g2 = rings.getContext('2d');
+          if (g2) {
+            g2.setTransform(rdpr, 0, 0, rdpr, 0, 0);
+            g2.clearRect(0, 0, cw, ch);
+            if (ringOp !== '0') {
+              g2.lineCap = 'round';
+              g2.lineJoin = 'round';
+              for (let i = 0; i < orbits.length; i++) {
+                const o = orbits[i];
+                const a = sysVis[o.sys] * collapse;
+                if (a < 0.015) continue;
+                const ol = lookFor(o.sys).orbits;
+                const sp = systems[o.sys].pos;
+                const oo = flatOrbit(o, ol.flat);
+                const holo = o.own && holoOn;
+                const alpha = Math.min(1, Math.max(0, ol.pathOpacity)) * a * (holo ? 0.9 + 0.1 * Math.sin(time * 1.7) : 1);
+                g2.beginPath();
+                let pen = false;
+                for (let k = 0; k <= 36; k++) {
+                  const [qx, qy, qz] = orbitPoint(oo, (k / 36) * Math.PI * 2, ol.spread, ol.tilt, ol.height);
+                  const [rx, ry, rz] = view(qx + sp[0] - foc.x, qy + sp[1] - foc.y, qz + sp[2] - foc.z);
+                  const zr = D + rz;
+                  if (zr < 1) {
+                    pen = false;
+                    continue;
+                  }
+                  const fr = F / zr;
+                  if (pen) g2.lineTo(cx + rx * fr, cy - ry * fr);
+                  else {
+                    g2.moveTo(cx + rx * fr, cy - ry * fr);
+                    pen = true;
+                  }
+                }
+                g2.strokeStyle = holo ? holoColor(time) : ol.pathTint;
+                if (holo) {
+                  g2.setLineDash([2.5, 11]);
+                  g2.lineDashOffset = -((time * 27) / 2.2) % 27;
+                } else if (ol.pathStyle === 'dashed') {
+                  g2.setLineDash([5, 9]);
+                  g2.lineDashOffset = 0;
+                } else if (ol.pathStyle === 'dotted') {
+                  g2.setLineDash([0.5, 8]);
+                  g2.lineDashOffset = 0;
+                } else {
+                  g2.setLineDash([]);
+                  g2.lineDashOffset = 0;
+                }
+                if (ol.pathGlow) {
+                  // A wider, softer stroke gives the glow without slow shadow blur.
+                  g2.globalAlpha = Math.max(0, Math.min(1, alpha * 0.3));
+                  g2.lineWidth = Math.max(0.5, ol.pathWidth) + 3;
+                  g2.stroke();
+                }
+                g2.globalAlpha = Math.max(0, Math.min(1, alpha));
+                g2.lineWidth = Math.max(0.5, ol.pathWidth);
+                g2.stroke();
               }
-              const fr = F / zr;
-              d += `${pen ? 'L' : 'M'}${(cx + rx * fr).toFixed(1)} ${(cy - ry * fr).toFixed(1)}`;
-              pen = true;
+              g2.setLineDash([]);
+              g2.globalAlpha = 1;
             }
-            path.setAttribute('d', d);
-          });
+            if (starQueue.length) {
+              const spr = starSprite();
+              if (spr) {
+                for (let i = 0; i < starQueue.length; i += 4) {
+                  const sx = starQueue[i];
+                  const sy = starQueue[i + 1];
+                  const d = starQueue[i + 2] * 2.6;
+                  g2.globalAlpha = Math.max(0, Math.min(1, starQueue[i + 3]));
+                  g2.drawImage(spr, sx - d / 2, sy - d / 2, d, d);
+                }
+                g2.globalAlpha = 1;
+              }
+            }
+          }
         }
       }
 
@@ -1286,30 +1467,7 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
 
       <div className="stage-scroll" ref={scrollRef} inert={touring}>
         <div className="stage-canvas" ref={canvasRef}>
-          <svg className="stage-rings" ref={ringsRef} aria-hidden="true">
-            {orbits.map((o, i) => {
-              const ol = (o.own ? sceneLook : systems[o.sys]?.look ?? look).orbits;
-              const dash = pathDash(ol.pathStyle);
-              // Star shop Holo orbits: your own orbit lines flow with moving light.
-              const holo = o.own && sceneLook.orbits.holo;
-              return (
-                <path
-                  key={o.id}
-                  ref={(el) => {
-                    ringRefs.current[i] = el;
-                  }}
-                  className={holo ? 'stage-ring-holo' : undefined}
-                  style={{
-                    stroke: ol.pathTint,
-                    strokeOpacity: Math.min(1, Math.max(0, ol.pathOpacity)),
-                    strokeWidth: `${ol.pathWidth}px`,
-                    ...(!holo && dash ? { strokeDasharray: dash } : null),
-                    ...(!holo && ol.pathGlow ? { filter: `drop-shadow(0 0 3.5px ${ol.pathTint})` } : null),
-                  }}
-                />
-              );
-            })}
-          </svg>
+          <canvas className="stage-rings" ref={ringsRef} aria-hidden="true" />
           {systems.map((sys, si) => {
             const focused = focusId === sys.id;
             const label = sys.own ? data.user.name : sys.name;
@@ -1325,6 +1483,16 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
                 }}
                 inert={isGrid}
               >
+                <canvas
+                  className="stage-sun-rings"
+                  width={200}
+                  height={200}
+                  aria-hidden="true"
+                  ref={(el) => {
+                    sunRingRefs.current[si] = el;
+                    sunRingCtx.current[si] = null;
+                  }}
+                />
                 <button
                   type="button"
                   className={cn('stage-sun', !sys.own && 'is-friend')}
@@ -1357,16 +1525,6 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
                     <i />
                   </span>
                   <span className="stage-sun-rays" aria-hidden="true" />
-                  <svg className="stage-sun-rings" viewBox="-100 -100 200 200" aria-hidden="true"
-                    ref={(el) => {
-                      sunRingRefs.current[si] = el;
-                    }}
-                  >
-                    <path />
-                    <path />
-                    <path />
-                    <path />
-                  </svg>
                   {sys.own && sceneLook.sky.solarWind > 0 ? (
                     <span
                       className="stage-sun-wind"
@@ -1448,14 +1606,6 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
             const rate = mine ? combinedRating(track) : null;
             return (
               <div key={o.id}>
-                <div
-                  className="stage-star"
-                  aria-hidden="true"
-                  ref={(el) => {
-                    if (el) starRefs.current.set(o.id, el);
-                    else starRefs.current.delete(o.id);
-                  }}
-                />
                 <div
                   className={cn('stage-item', live && 'is-live')}
                   data-shape={sl.orbits.shape}

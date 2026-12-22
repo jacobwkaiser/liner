@@ -3357,3 +3357,60 @@ button.stage-sun-label:focus-visible {
   line-height: 1.45;
   color: var(--ink-3, #9aa1b5);
 }
+
+/* ---------- Lighter film grain: one normal-size tile layer instead of two oversized ones ---------- */
+
+.space-grain,
+.space-grain-top {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background-image: url('/grain.png');
+  background-size: 180px 180px;
+  background-repeat: repeat;
+  animation: grain-jitter 0.9s steps(1) infinite;
+  will-change: auto;
+}
+
+.space-grain-light {
+  opacity: calc(0.72 * var(--grain, 1));
+}
+
+.space-grain-dark {
+  display: none;
+}
+
+.space-grain-top {
+  opacity: calc(0.42 * var(--grain, 1));
+  animation-duration: 1.1s;
+}
+
+@keyframes grain-jitter {
+  0% {
+    background-position: 0 0;
+  }
+  20% {
+    background-position: -23px 17px;
+  }
+  40% {
+    background-position: 31px -29px;
+  }
+  60% {
+    background-position: -41px -11px;
+  }
+  80% {
+    background-position: 13px 37px;
+  }
+  100% {
+    background-position: 0 0;
+  }
+}
+
+/* Halo rings are a layer behind the star button, so they never draw on top of it. */
+.stage-sun {
+  z-index: 1;
+}
+
+.stage-sun-rings {
+  z-index: 0;
+}

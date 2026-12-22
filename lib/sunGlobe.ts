@@ -21,10 +21,14 @@ import {
 } from './customize';
 
 export type SunGlobe = {
-  update(yaw: number, pitch: number, spin: number): void;
+  /** `cssSize` is the on-screen width in CSS pixels. Passing it avoids a layout read every frame. */
+  update(yaw: number, pitch: number, spin: number, cssSize?: number, allowResize?: boolean): void;
   dispose(): void;
 };
 
+// Drawing buffer sizes for the star sphere. The canvas only resizes when the star crosses
+// one of these steps while zooming, never on every frame.
+const SIZE_STEPS = [32, 48, 64, 96, 128, 192, 256, 384, 512, 640];
 const TEX_W = 1024;
 const TEX_H = 512;
 const DISC = 512;
@@ -96,16 +100,31 @@ function paintPlasma(ctx: CanvasRenderingContext2D, sun: SunSettings, rnd: () =>
   ctx.fillStyle = rgba(base);
   ctx.fillRect(0, 0, W, H);
 
+  // One gradient serves all wrapped copies (gradient coordinates follow the canvas
+  // transform at paint time). Tiny blobs are plain dots: a fill is much cheaper than a
+  // radial gradient and looks the same at this size.
   const blob = (x: number, y: number, rx: number, ry: number, c0: RGB, a0: number, a1 = 0, inner = 0) => {
+    if (rx <= 8) {
+      // A smaller, softer dot matches the weight of the old gradient blob.
+      ctx.fillStyle = rgba(c0, a0 * 0.42);
+      for (const dx of [-W, 0, W]) {
+        const px = x + dx;
+        if (px + rx < 0 || px - rx > W) continue;
+        ctx.beginPath();
+        ctx.ellipse(px, y, rx * 0.8, ry * 0.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+    const g = ctx.createRadialGradient(0, 0, rx * inner, 0, 0, rx);
+    g.addColorStop(0, rgba(c0, a0));
+    g.addColorStop(1, rgba(c0, a1));
+    ctx.fillStyle = g;
     for (const dx of [-W, 0, W]) {
       if (x + dx + rx < 0 || x + dx - rx > W) continue;
-      const g = ctx.createRadialGradient(0, 0, rx * inner, 0, 0, rx);
-      g.addColorStop(0, rgba(c0, a0));
-      g.addColorStop(1, rgba(c0, a1));
       ctx.save();
       ctx.translate(x + dx, y);
       ctx.scale(1, ry / rx);
-      ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(0, 0, rx, 0, Math.PI * 2);
       ctx.fill();
@@ -145,23 +164,35 @@ function paintPlasma(ctx: CanvasRenderingContext2D, sun: SunSettings, rnd: () =>
     blob(rnd() * W, y, rx, rx / stretch, lit ? hot : deep, 0.12 + rnd() * 0.28);
   }
 
-  // soft bright plasma rivers twisting over the surface
+  // soft bright plasma rivers twisting over the surface. The softness comes from three
+  // stacked strokes (wide and faint, then narrow and brighter) instead of a canvas blur
+  // filter, which is very slow to paint.
   ctx.save();
   ctx.lineCap = 'round';
-  ctx.filter = 'blur(2.5px)';
   for (let i = 0; i < 16; i++) {
     const x0 = rnd() * W;
     const y0 = H * (0.12 + rnd() * 0.76);
     const len = 60 + rnd() * 160;
     const rise = (rnd() - 0.5) * 90;
     const bend = rise + (rnd() - 0.5) * 70;
-    ctx.strokeStyle = rgba(mix(core, [255, 255, 255], 0.3), 0.08 + rnd() * 0.13);
-    ctx.lineWidth = 2 + rnd() * 6;
-    for (const dx of [-W, 0, W]) {
-      ctx.beginPath();
-      ctx.moveTo(x0 + dx - len / 2, y0);
-      ctx.quadraticCurveTo(x0 + dx, y0 + bend, x0 + dx + len / 2, y0 + rise);
-      ctx.stroke();
+    const col = mix(core, [255, 255, 255], 0.3);
+    const a = 0.08 + rnd() * 0.13;
+    const lw = 2 + rnd() * 6;
+    for (const pass of [
+      [3.2, 0.2],
+      [1.7, 0.3],
+      [1, 0.45],
+    ]) {
+      ctx.strokeStyle = rgba(col, a * pass[1]);
+      ctx.lineWidth = lw * pass[0];
+      for (const dx of [-W, 0, W]) {
+        const px = x0 + dx;
+        if (px + len / 2 + lw * 2 < 0 || px - len / 2 - lw * 2 > W) continue;
+        ctx.beginPath();
+        ctx.moveTo(px - len / 2, y0);
+        ctx.quadraticCurveTo(px, y0 + bend, px + len / 2, y0 + rise);
+        ctx.stroke();
+      }
     }
   }
   ctx.restore();
@@ -602,40 +633,6 @@ void main() {
   gl_FragColor = vec4(col * a, a);
 }`;
 
-type M3 = [number, number, number, number, number, number, number, number, number];
-
-function mul3(a: M3, b: M3): M3 {
-  const r = new Array(9) as M3;
-  for (let i = 0; i < 3; i++) {
-    for (let j = 0; j < 3; j++) {
-      r[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j];
-    }
-  }
-  return r;
-}
-
-function rotX(t: number): M3 {
-  const c = Math.cos(t);
-  const s = Math.sin(t);
-  return [1, 0, 0, 0, c, -s, 0, s, c];
-}
-
-function rotY(t: number): M3 {
-  const c = Math.cos(t);
-  const s = Math.sin(t);
-  return [c, 0, s, 0, 1, 0, -s, 0, c];
-}
-
-function rotZ(t: number): M3 {
-  const c = Math.cos(t);
-  const s = Math.sin(t);
-  return [c, -s, 0, s, c, 0, 0, 0, 1];
-}
-
-function toColMajor(m: M3): Float32Array {
-  return new Float32Array([m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]]);
-}
-
 function compile(gl: WebGLRenderingContext, type: number, src: string): WebGLShader | null {
   const sh = gl.createShader(type);
   if (!sh) return null;
@@ -701,20 +698,46 @@ export function createSunGlobe(canvas: HTMLCanvasElement, sun: SunSettings): Sun
   const glowRgb = hexRgb(sun.glow, '#ffb050').map((n) => (n / 255) * 0.9);
   const spinSpeed = 0.08 * clamp(sun.churn, 0.15, 2.5);
 
+  // Set the fixed GL state once. Every globe has its own context, so it stays set.
+  g.useProgram(program);
+  g.bindBuffer(g.ARRAY_BUFFER, buf);
+  g.enableVertexAttribArray(aPos);
+  g.vertexAttribPointer(aPos, 2, g.FLOAT, false, 0, 0);
+  g.activeTexture(g.TEXTURE0);
+  g.bindTexture(g.TEXTURE_2D, tex);
+  if (uTex) g.uniform1i(uTex, 0);
+  g.uniform3f(uGlow, glowRgb[0], glowRgb[1], glowRgb[2]);
+
+  const cLean = Math.cos(AXIS_LEAN);
+  const sLean = Math.sin(AXIS_LEAN);
+  // Reused column-major matrix, so a draw allocates nothing.
+  const mat = new Float32Array(9);
+
   let lastYaw = NaN;
   let lastPitch = NaN;
   let lastSpin = NaN;
   let lost = false;
 
   return {
-    update(yaw: number, pitch: number, spin: number) {
+    update(yaw: number, pitch: number, spin: number, cssSize?: number, allowResize = true) {
       if (lost || g.isContextLost()) return;
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width < 2) return;
+      // Use the size the stage already knows. Reading layout here would force the
+      // browser to recalculate the whole stage every frame.
+      const cssW = cssSize === undefined ? canvas.getBoundingClientRect().width : cssSize;
+      if (cssW < 2) return;
       const dpr = Math.min(2, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
-      const size = Math.min(640, Math.max(32, Math.round(rect.width * dpr)));
+      const want = cssW * dpr;
+      let size = SIZE_STEPS[SIZE_STEPS.length - 1];
+      for (let i = 0; i < SIZE_STEPS.length; i++) {
+        if (SIZE_STEPS[i] >= want) {
+          size = SIZE_STEPS[i];
+          break;
+        }
+      }
       let resized = false;
-      if (canvas.width !== size) {
+      // While the camera is zooming, keep the current buffer size. Resizing a WebGL canvas
+      // mid-gesture causes stutter and flicker; we snap to the right size when it stops.
+      if (allowResize && canvas.width !== size) {
         canvas.width = size;
         canvas.height = size;
         resized = true;
@@ -728,20 +751,38 @@ export function createSunGlobe(canvas: HTMLCanvasElement, sun: SunSettings): Sun
       lastSpin = effSpin;
 
       const tilt = clamp(pitch - PITCH0, -1.2, 1.2);
-      const rot = mul3(rotZ(AXIS_LEAN), mul3(rotY(yaw + effSpin), rotX(-tilt)));
+      // rot = rotZ(AXIS_LEAN) * rotY(yaw + spin) * rotX(-tilt), written out to avoid
+      // building several small arrays on every frame.
+      const a = yaw + effSpin;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const ct = Math.cos(tilt);
+      const st = Math.sin(tilt);
+      // Ry * Rx(-tilt)
+      const m00 = ca;
+      const m01 = -sa * st;
+      const m02 = sa * ct;
+      const m10 = 0;
+      const m11 = ct;
+      const m12 = -st;
+      const m20 = -sa;
+      const m21 = -ca * st;
+      const m22 = ca * ct;
+      // Rz(AXIS_LEAN) * above, stored column-major for WebGL.
+      mat[0] = cLean * m00 - sLean * m10;
+      mat[1] = sLean * m00 + cLean * m10;
+      mat[2] = m20;
+      mat[3] = cLean * m01 - sLean * m11;
+      mat[4] = sLean * m01 + cLean * m11;
+      mat[5] = m21;
+      mat[6] = cLean * m02 - sLean * m12;
+      mat[7] = sLean * m02 + cLean * m12;
+      mat[8] = m22;
 
       g.viewport(0, 0, canvas.width, canvas.height);
       g.clearColor(0, 0, 0, 0);
       g.clear(g.COLOR_BUFFER_BIT);
-      g.useProgram(program);
-      g.bindBuffer(g.ARRAY_BUFFER, buf);
-      g.enableVertexAttribArray(aPos);
-      g.vertexAttribPointer(aPos, 2, g.FLOAT, false, 0, 0);
-      g.activeTexture(g.TEXTURE0);
-      g.bindTexture(g.TEXTURE_2D, tex);
-      if (uTex) g.uniform1i(uTex, 0);
-      g.uniformMatrix3fv(uRot, false, toColMajor(rot));
-      g.uniform3f(uGlow, glowRgb[0], glowRgb[1], glowRgb[2]);
+      g.uniformMatrix3fv(uRot, false, mat);
       g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
     },
     dispose() {

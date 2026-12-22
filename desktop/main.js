@@ -6,6 +6,14 @@ const http = require('node:http');
 const net = require('node:net');
 const path = require('node:path');
 
+// Use the full GPU pipeline for smooth animation on high-refresh screens.
+// The frame rate follows the screen refresh rate (Windows Settings > Display > Advanced display).
+app.commandLine.appendSwitch('enable-gpu-rasterization');
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
+app.commandLine.appendSwitch('enable-zero-copy');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+
 let serverProcess = null;
 let mainWindow = null;
 let quitting = false;
@@ -105,7 +113,7 @@ function createWindow() {
     title: 'orbit',
     icon: path.join(__dirname, 'icon.png'),
     autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false },
+    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false },
   });
   mainWindow.once('ready-to-show', () => mainWindow.show());
   mainWindow.on('closed', () => {

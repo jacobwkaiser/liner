@@ -47,6 +47,9 @@ function starTints(hex: string): string[] {
   ];
 }
 
+/** The brightest stars twinkle live; the rest are baked into a cached picture. */
+const TWINKLE_DEPTH = 0.78;
+
 /**
  * The home screen's sky: slowly drifting stars, an occasional shooting star, a nebula bent
  * by a displacement filter, a dark vignette and film grain. Everything sits behind the covers.
@@ -57,6 +60,10 @@ export function SpaceBackdrop({ sky = DEFAULT_CUSTOMIZATION.sky, parallax = 1, l
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const parallaxRef = useRef(parallax);
   parallaxRef.current = parallax;
+  // Read in the draw loop so turning on lite mode just stops the loop without
+  // rebuilding the star field (which made the stars jump when zooming out).
+  const liteRef = useRef(lite);
+  liteRef.current = lite;
 
   const { starDensity, starBrightness, starTint, twinkle, shooting, meteorStorm = 0, cosmicRift = 0 } = sky;
 
@@ -65,12 +72,17 @@ export function SpaceBackdrop({ sky = DEFAULT_CUSTOMIZATION.sky, parallax = 1, l
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // 1.5x is plenty for tiny star dots and saves a lot of pixels on high-DPI screens.
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const PAD = 24; // extra sky above and below, so pointer parallax never shows a gap
     let W = 0;
     let H = 0;
     let stars: Star[] = [];
+    let twinklers: Star[] = [];
+    let field: HTMLCanvasElement | null = null;
     let streaks: Streak[] = [];
     let spawnIn = 0.8;
+    let drift = 0;
     const tints = starTints(starTint);
     const tintCss = tints.map((t) => `rgb(${t})`);
     // Small pre-painted sprites: drawing them is much cheaper than building a gradient per star.
@@ -104,6 +116,21 @@ export function SpaceBackdrop({ sky = DEFAULT_CUSTOMIZATION.sky, parallax = 1, l
     let last = performance.now();
     const t0 = last;
 
+    // One star, drawn with the shared sprites.
+    const paintStar = (g: CanvasRenderingContext2D, s: Star, x: number, y: number, alpha: number) => {
+      g.globalAlpha = alpha;
+      if (s.r > 1.1) {
+        g.drawImage(dotSprites[s.tint], x - s.r, y - s.r, s.r * 2, s.r * 2);
+        if (s.depth > 0.7) {
+          g.globalAlpha = alpha * 0.5;
+          g.drawImage(glowSprites[s.tint], x - s.r * 7, y - s.r * 7, s.r * 14, s.r * 14);
+        }
+      } else {
+        g.fillStyle = tintCss[s.tint];
+        g.fillRect(x, y, s.r * 1.4, s.r * 1.4);
+      }
+    };
+
     const build = () => {
       W = window.innerWidth;
       H = window.innerHeight;
@@ -124,6 +151,23 @@ export function SpaceBackdrop({ sky = DEFAULT_CUSTOMIZATION.sky, parallax = 1, l
           drift: 2 + depth * 9,
         };
       });
+      twinklers = stars.filter((s) => s.depth > TWINKLE_DEPTH);
+      // Bake every steady star into one picture. Each frame only has to copy this picture
+      // a couple of times, instead of drawing hundreds of separate stars again.
+      field = document.createElement('canvas');
+      field.width = Math.round(W * dpr);
+      field.height = Math.round((H + PAD * 2) * dpr);
+      const fg = field.getContext('2d');
+      if (fg) {
+        fg.setTransform(dpr, 0, 0, dpr, 0, 0);
+        for (const s of stars) {
+          if (s.depth > TWINKLE_DEPTH) continue;
+          const alpha = Math.min(1, Math.max(0, s.a * starBrightness));
+          if (alpha < 0.005) continue;
+          paintStar(fg, s, s.x, s.y + PAD, alpha);
+        }
+        fg.globalAlpha = 1;
+      }
     };
 
     const launch = () => {
@@ -149,7 +193,7 @@ export function SpaceBackdrop({ sky = DEFAULT_CUSTOMIZATION.sky, parallax = 1, l
 
     const draw = (now: number) => {
       // 30 fps is plenty for slow drift and twinkles, and halves the canvas cost.
-      if (!reduce && !lite && now - last < 28) {
+      if (!reduce && !liteRef.current && now - last < 28) {
         raf = requestAnimationFrame(draw);
         return;
       }
@@ -162,33 +206,29 @@ export function SpaceBackdrop({ sky = DEFAULT_CUSTOMIZATION.sky, parallax = 1, l
       const py = pointer.y * 12 * parallaxRef.current;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
+      if (!reduce) drift += dt * 6;
+      if (field) {
+        const off = W > 0 ? -(drift % W) : 0;
+        ctx.globalAlpha = 1;
+        // Three copies cover the screen at any drift and pointer offset.
+        ctx.drawImage(field, off - W + px, -PAD + py, W, H + PAD * 2);
+        ctx.drawImage(field, off + px, -PAD + py, W, H + PAD * 2);
+        ctx.drawImage(field, off + W + px, -PAD + py, W, H + PAD * 2);
+      }
 
-      let fillTint = -1;
-      for (const s of stars) {
+      // The brightest stars twinkle and drift on top of the baked field.
+      for (const s of twinklers) {
         if (!reduce) {
           s.x += s.drift * dt;
           if (s.x > W + 4) s.x = -4;
         }
+        const x = s.x + px * s.depth;
+        const y = s.y + py * s.depth;
         const wobble = 0.62 + 0.38 * Math.sin(t * s.speed + s.phase);
         const tw = reduce ? 1 : 1 - (1 - wobble) * Math.min(1.4, twinkle);
         const alpha = Math.min(1, Math.max(0, s.a * tw * starBrightness));
         if (alpha < 0.005) continue;
-        const x = s.x + px * s.depth;
-        const y = s.y + py * s.depth;
-        ctx.globalAlpha = alpha;
-        if (s.r > 1.1) {
-          ctx.drawImage(dotSprites[s.tint], x - s.r, y - s.r, s.r * 2, s.r * 2);
-          if (s.depth > 0.7) {
-            ctx.globalAlpha = alpha * 0.5;
-            ctx.drawImage(glowSprites[s.tint], x - s.r * 7, y - s.r * 7, s.r * 14, s.r * 14);
-          }
-        } else {
-          if (fillTint !== s.tint) {
-            fillTint = s.tint;
-            ctx.fillStyle = tintCss[s.tint];
-          }
-          ctx.fillRect(x, y, s.r * 1.4, s.r * 1.4);
-        }
+        paintStar(ctx, s, x, y, alpha);
       }
       ctx.globalAlpha = 1;
 
@@ -234,7 +274,7 @@ export function SpaceBackdrop({ sky = DEFAULT_CUSTOMIZATION.sky, parallax = 1, l
           ctx.restore();
         }
       }
-      if (!reduce && !lite) raf = requestAnimationFrame(draw);
+      if (!reduce && !liteRef.current) raf = requestAnimationFrame(draw);
     };
 
     const onMove = (e: PointerEvent) => {
@@ -243,7 +283,7 @@ export function SpaceBackdrop({ sky = DEFAULT_CUSTOMIZATION.sky, parallax = 1, l
     };
     const onResize = () => {
       build();
-      if (reduce || lite) draw(performance.now());
+      if (reduce || liteRef.current) draw(performance.now());
     };
 
     build();
@@ -255,7 +295,7 @@ export function SpaceBackdrop({ sky = DEFAULT_CUSTOMIZATION.sky, parallax = 1, l
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('resize', onResize);
     };
-  }, [starDensity, starBrightness, starTint, twinkle, shooting, meteorStorm, lite]);
+  }, [starDensity, starBrightness, starTint, twinkle, shooting, meteorStorm]);
 
   const spaceVars = { '--space-bg': sky.background } as CSSProperties;
   // Colours for the aurora ribbons and the Milky Way band follow the chosen nebula tone.
