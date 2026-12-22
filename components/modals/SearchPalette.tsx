@@ -2,7 +2,7 @@
 
 import { CornerDownLeft, Folder, Layers, Link2, Mic, Play, Plus, Search, Upload, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { cn, formatDuration } from '@/lib/format';
+import { formatDuration } from '@/lib/format';
 import type { LibraryData } from '@/lib/types';
 
 type SearchPaletteProps = {

@@ -4,25 +4,12 @@
  * at the limb, pass around the back and come round again, and looking up or down shows
  * the poles, like spinning a globe.
  */
-import {
-  CLOUD_BANDS,
-  CLOUD_PUFFS,
-  CLOUD_WISPS,
-  CONTINENT_PATHS,
-  CRATERS,
-  LAKES,
-  LAND_PEAKS,
-  RIVERS,
-  STORMS,
-  landWorld,
-  type LandTerrain,
-  type LandWorld,
-  type SunSettings,
-} from './customize';
+import type { SunSettings } from './customize';
+import type { SunMotion } from './liquidSun';
 
 export type SunGlobe = {
   /** `cssSize` is the on-screen width in CSS pixels. Passing it avoids a layout read every frame. */
-  update(yaw: number, pitch: number, spin: number, cssSize?: number, allowResize?: boolean): void;
+  update(yaw: number, pitch: number, spin: number, cssSize?: number, allowResize?: boolean, motion?: SunMotion): void;
   dispose(): void;
 };
 
@@ -31,7 +18,6 @@ export type SunGlobe = {
 const SIZE_STEPS = [32, 48, 64, 96, 128, 192, 256, 384, 512, 640];
 const TEX_W = 1024;
 const TEX_H = 512;
-const DISC = 512;
 const PITCH0 = 0.6;
 const AXIS_LEAN = -0.34;
 
@@ -70,18 +56,6 @@ function makeRng(seed: string): () => number {
     return ((h >>> 0) % 1000003) / 1000003;
   };
 }
-
-const BIOME_COLORS: Record<string, string> = {
-  forest: '#2f7a45',
-  jungle: '#1c6f5e',
-  savanna: '#b39a4a',
-  desert: '#dfb26a',
-  highland: '#8a7d6e',
-  tundra: '#a9c3d2',
-  ice: '#e6f2fa',
-  crystal: '#8f7be8',
-  meadow: '#7fc45a',
-};
 
 /* ---------- star plasma surface, painted straight onto the globe map ---------- */
 
@@ -198,7 +172,7 @@ function paintPlasma(ctx: CanvasRenderingContext2D, sun: SunSettings, rnd: () =>
   ctx.restore();
 
   // bright active regions: soft glowing plage with hot flecks and short bright filaments.
-  // They are always bright, so no star shows round dark marks unless the Craters slider is up.
+  // They are always bright, so no star shows round dark marks on it.
   const regions = 4 + Math.floor(rnd() * 3);
   for (let i = 0; i < regions; i++) {
     // the first two sit near the starting face, so the very first view shows surface detail
@@ -260,319 +234,10 @@ function paintPlasma(ctx: CanvasRenderingContext2D, sun: SunSettings, rnd: () =>
   }
 }
 
-/* ---------- optional surface layers, painted on the flat star disc ---------- */
-
-function fillPath(ctx: CanvasRenderingContext2D, d: string, fill: string) {
-  ctx.fillStyle = fill;
-  ctx.fill(new Path2D(d));
-}
-
-function strokePath(ctx: CanvasRenderingContext2D, d: string, stroke: string, width: number) {
-  ctx.strokeStyle = stroke;
-  ctx.lineWidth = width;
-  ctx.stroke(new Path2D(d));
-}
-
-const TER_COLORS: Record<string, [string, string, string, string]> = {
-  pine: ['#1d4b2c', '#2f6a3a', '#1d4b2c', '#2f6a3a'],
-  tree: ['#0e5646', '#3f9160', '#0e5646', '#3f9160'],
-  rock: ['#635a50', '#a89d8c', '#635a50', '#a89d8c'],
-  snow: ['#ffffff', '#d6ecfa', '#ffffff', '#d6ecfa'],
-  bloom: ['#ffe680', '#ff9fbe', '#ffffff', '#ffe680'],
-  spark: ['#ffffff', '#ffe9ff', '#ffffff', '#ffe9ff'],
-  shard: ['#a58bff', '#6b55c9', '#a58bff', '#6b55c9'],
-  grass: ['#8a6a2a', '#a5823a', '#6b6a52', '#2d6b40'],
-  cliff: ['#342e28', '#fffdf2', '#342e28', '#fffdf2'],
-  dune: ['#f0d9a0', '#8a5e2c', '#f0d9a0', '#8a5e2c'],
-};
-
-function toneColor(kind: string, tone: string | undefined): string {
-  const list = TER_COLORS[kind];
-  if (!list) return '#ffffff';
-  const idx = tone === 'b' ? 1 : tone === 'c' ? 2 : tone === 'd' ? 3 : 0;
-  return list[idx];
-}
-
-function drawTerrain(ctx: CanvasRenderingContext2D, world: LandWorld) {
-  for (const t of world.terrain as LandTerrain[]) {
-    if (t.kind === 'dune') {
-      strokePath(ctx, t.d, toneColor('dune', t.tone), 0.55);
-      continue;
-    }
-    if (t.kind === 'crack') {
-      strokePath(ctx, t.d, '#4c7f9e', 0.34);
-      continue;
-    }
-    if (t.kind === 'pine') {
-      const s = t.s ?? 1;
-      ctx.fillStyle = toneColor('pine', t.tone);
-      ctx.beginPath();
-      ctx.moveTo(t.x, t.y - s);
-      ctx.lineTo(t.x - s * 0.55, t.y + s * 0.15);
-      ctx.lineTo(t.x + s * 0.55, t.y + s * 0.15);
-      ctx.closePath();
-      ctx.fill();
-      continue;
-    }
-    if (t.kind === 'shard') {
-      const s = t.s ?? 1;
-      ctx.fillStyle = toneColor('shard', t.tone);
-      ctx.strokeStyle = ctx.fillStyle;
-      ctx.lineWidth = 0.18;
-      ctx.beginPath();
-      ctx.moveTo(t.x, t.y - 1.7 * s);
-      ctx.lineTo(t.x - 0.55 * s, t.y + 0.25 * s);
-      ctx.lineTo(t.x - 0.3 * s, t.y + 0.35 * s);
-      ctx.lineTo(t.x + 0.45 * s, t.y + 0.3 * s);
-      ctx.lineTo(t.x + 0.62 * s, t.y + 0.05 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      continue;
-    }
-    if (t.kind === 'grass' || t.kind === 'cliff' || t.kind === 'drift') {
-      if (t.d) {
-        const width = t.kind === 'grass' ? 0.34 : 0.5;
-        const color = t.kind === 'drift' ? '#ffffff' : toneColor(t.kind, t.tone);
-        strokePath(ctx, t.d, color, width);
-      }
-      continue;
-    }
-    const color = toneColor(t.kind, t.tone);
-    ctx.fillStyle = color;
-    if (t.kind === 'tree' || t.kind === 'bloom' || t.kind === 'spark') {
-      ctx.beginPath();
-      ctx.arc(t.x, t.y, t.r ?? 0.6, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      const rx = t.r ?? 0.5;
-      ctx.beginPath();
-      ctx.ellipse(t.x, t.y, rx, rx * (t.kind === 'rock' ? 0.62 : 0.5), 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-}
-
-function paintDiscLayers(ctx: CanvasRenderingContext2D, sun: SunSettings) {
-  const k = DISC / 120;
-  const hasLayers = sun.craters > 0 || sun.water > 0 || sun.land > 0 || sun.clouds > 0 || sun.storm > 0;
-  if (!hasLayers) return false;
-
-  const waterC = hexRgb(sun.waterColor, '#49b8ff');
-  const landC = hexRgb(sun.landColor, '#4f9d69');
-
-  ctx.save();
-  // clip everything to the star's disc, then work in the 120 x 120 art units
-  ctx.beginPath();
-  ctx.arc(DISC / 2, DISC / 2, 60 * k - 1.4, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.scale(k, k);
-
-  if (sun.craters > 0) {
-    // A small boost keeps the slider readable: even a low setting shows the rim and bowl.
-    const a = clamp(sun.craters * 1.15, 0, 1);
-    for (const c of CRATERS) {
-      fillPath(ctx, c.rim, `rgba(255,244,230,${clamp(c.rimO * a, 0, 1)})`);
-      fillPath(ctx, c.bowl, `rgba(12,6,3,${clamp(c.bowlO * a, 0, 1)})`);
-      fillPath(ctx, c.core, `rgba(8,3,1,${clamp(c.coreO * a, 0, 1)})`);
-      if (c.peak) fillPath(ctx, c.peak, `rgba(255,238,214,${clamp((c.peakO ?? 0) * a, 0, 1)})`);
-    }
-  }
-
-  if (sun.water > 0) {
-    ctx.save();
-    ctx.globalAlpha = clamp(sun.water, 0, 1);
-    const g = ctx.createRadialGradient(36, 32, 3, 58, 60, 82);
-    g.addColorStop(0, rgba(mix(waterC, [255, 255, 255], 0.34), 0.94));
-    g.addColorStop(0.5, rgba(waterC, 0.86));
-    g.addColorStop(1, rgba(mix(waterC, [0, 12, 44], 0.34), 0.78));
-    ctx.fillStyle = g;
-    if (sun.land > 0) {
-      const sea = new Path2D();
-      sea.rect(0, 0, 120, 120);
-      for (const d of CONTINENT_PATHS) sea.addPath(new Path2D(d));
-      ctx.fill(sea, 'evenodd');
-    } else {
-      ctx.fillRect(0, 0, 120, 120);
-    }
-    ctx.restore();
-  }
-
-  if (sun.land > 0) {
-    ctx.save();
-    ctx.globalAlpha = clamp(sun.land, 0, 1);
-    const world = landWorld(sun);
-    for (let i = 0; i < CONTINENT_PATHS.length; i++) {
-      const p = new Path2D(CONTINENT_PATHS[i]);
-      ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.38)';
-      ctx.shadowBlur = 1.4;
-      ctx.shadowOffsetY = 0.6;
-      ctx.fillStyle = rgba(mix(landC, [0, 0, 0], 0.08));
-      ctx.fill(p);
-      ctx.restore();
-      const biome = world.biomes[i] ?? 'forest';
-      ctx.fillStyle = rgba(mix(landC, hexRgb(BIOME_COLORS[biome] ?? '#2f7a45'), 0.58), 0.9);
-      ctx.fill(p);
-      ctx.strokeStyle = rgba(mix(landC, [255, 255, 255], 0.4), 0.32);
-      ctx.lineWidth = 0.32;
-      ctx.stroke(p);
-    }
-    drawTerrain(ctx, world);
-    for (const p of LAND_PEAKS) {
-      fillPath(ctx, p.light, 'rgba(255,255,255,0.4)');
-      fillPath(ctx, p.dark, 'rgba(0,0,0,0.42)');
-      if (p.cap) fillPath(ctx, p.cap, 'rgba(255,255,255,0.82)');
-    }
-    ctx.restore();
-  }
-
-  if (sun.land > 0 && sun.water > 0) {
-    ctx.save();
-    ctx.globalAlpha = Math.min(1, sun.water * 1.35);
-    for (const l of LAKES) {
-      fillPath(ctx, l.d, rgba(mix(waterC, [255, 255, 255], 0.18), 0.95));
-      ctx.lineCap = 'round';
-      strokePath(ctx, l.shine, rgba(mix(waterC, [255, 255, 255], 0.72), 0.55), 0.26);
-    }
-    for (const r of RIVERS) {
-      ctx.lineCap = 'round';
-      strokePath(ctx, r.d, rgba(mix(waterC, [0, 24, 60], 0.42), 0.5), r.w + 0.55);
-      strokePath(ctx, r.d, rgba(mix(waterC, [255, 255, 255], 0.22), 0.95), r.w);
-    }
-    ctx.restore();
-  }
-
-  if (sun.clouds > 0) {
-    ctx.save();
-    ctx.globalAlpha = clamp(sun.clouds * 0.92, 0, 1);
-    ctx.lineCap = 'round';
-    ctx.filter = 'blur(1.8px)';
-    for (const b of CLOUD_BANDS) {
-      ctx.strokeStyle = `rgba(255,255,255,${b.o})`;
-      ctx.lineWidth = b.w;
-      ctx.stroke(new Path2D(b.d));
-    }
-    ctx.filter = 'blur(1.2px)';
-    for (const w of CLOUD_WISPS) {
-      ctx.strokeStyle = `rgba(255,255,255,${w.o})`;
-      ctx.lineWidth = w.w;
-      ctx.stroke(new Path2D(w.d));
-    }
-    ctx.filter = 'blur(0.9px)';
-    ctx.fillStyle = '#ffffff';
-    for (const p of CLOUD_PUFFS) {
-      ctx.save();
-      ctx.translate(p.cx, p.cy);
-      ctx.rotate((p.rot * Math.PI) / 180);
-      ctx.globalAlpha = clamp(sun.clouds * p.o * 3.4, 0, 1);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, p.rx, p.ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-    ctx.restore();
-  }
-
-  if (sun.storm > 0) {
-    ctx.save();
-    ctx.globalAlpha = clamp(sun.storm, 0, 1);
-    ctx.lineCap = 'round';
-    ctx.filter = 'blur(0.5px)';
-    for (const s of STORMS) {
-      ctx.save();
-      ctx.translate(s.cx, s.cy);
-      ctx.rotate((s.rot * Math.PI) / 180);
-      ctx.fillStyle = 'rgba(0,0,0,0.2)';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, s.rx, s.ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-      for (const b of s.bands) {
-        ctx.strokeStyle = b.dark ? `rgba(0,0,0,${b.o * 1.55})` : `rgba(255,255,255,${b.o})`;
-        ctx.lineWidth = b.w;
-        ctx.stroke(new Path2D(b.d));
-      }
-      ctx.fillStyle = 'rgba(255,255,255,0.88)';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, s.er, s.er * 0.82, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, s.er * 0.4, s.er * 0.34, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-    ctx.restore();
-  }
-
-  ctx.restore();
-  return true;
-}
-
-/** Wrap the flat disc art around the whole sphere so its front view matches the old look. */
-function wrapDiscIntoMap(disc: HTMLCanvasElement): HTMLCanvasElement {
-  const src = disc.getContext('2d')!.getImageData(0, 0, DISC, DISC).data;
-  const out = document.createElement('canvas');
-  out.width = TEX_W;
-  out.height = TEX_H;
-  const octx = out.getContext('2d')!;
-  const img = octx.createImageData(TEX_W, TEX_H);
-  const o = img.data;
-  const D = DISC;
-  const max = D - 1.001;
-  for (let j = 0; j < TEX_H; j++) {
-    const lat = (0.5 - (j + 0.5) / TEX_H) * Math.PI;
-    const cosLat = Math.cos(lat);
-    const y = Math.sin(lat);
-    const fy = (0.5 - 0.5 * y) * (D - 1);
-    const y0 = Math.floor(fy);
-    const y1 = Math.min(D - 1, y0 + 1);
-    const wy = fy - y0;
-    for (let i = 0; i < TEX_W; i++) {
-      const lon = ((i + 0.5) / TEX_W - 0.5) * Math.PI * 2;
-      const x = cosLat * Math.sin(lon);
-      let fx = (0.5 + 0.5 * x) * (D - 1);
-      if (fx < 0) fx = 0;
-      if (fx > max) fx = max;
-      const x0 = Math.floor(fx);
-      const x1 = Math.min(D - 1, x0 + 1);
-      const wx = fx - x0;
-      const i00 = (y0 * D + x0) * 4;
-      const i10 = (y0 * D + x1) * 4;
-      const i01 = (y1 * D + x0) * 4;
-      const i11 = (y1 * D + x1) * 4;
-      const k = (j * TEX_W + i) * 4;
-      for (let c = 0; c < 4; c++) {
-        const top = src[i00 + c] + (src[i10 + c] - src[i00 + c]) * wx;
-        const bot = src[i01 + c] + (src[i11 + c] - src[i01 + c]) * wx;
-        o[k + c] = Math.round(top + (bot - top) * wy);
-      }
-    }
-  }
-  octx.putImageData(img, 0, 0);
-  return out;
-}
-
 const texCache = new Map<string, HTMLCanvasElement>();
 
-function textureKey(sun: SunSettings): string {
-  return [
-    sun.core,
-    sun.mid,
-    sun.edge,
-    sun.glow,
-    sun.landColor,
-    sun.waterColor,
-    sun.land,
-    sun.water,
-    sun.clouds,
-    sun.storm,
-    sun.craters,
-  ].join('|');
-}
-
 function buildTexture(sun: SunSettings): HTMLCanvasElement {
-  const key = textureKey(sun);
+  const key = [sun.core, sun.mid, sun.edge, sun.glow].join('|');
   const hit = texCache.get(key);
   if (hit) return hit;
 
@@ -580,16 +245,8 @@ function buildTexture(sun: SunSettings): HTMLCanvasElement {
   map.width = TEX_W;
   map.height = TEX_H;
   const ctx = map.getContext('2d')!;
-  const rnd = makeRng(`${sun.core}|${sun.mid}|${sun.edge}|${sun.glow}`);
+  const rnd = makeRng(key);
   paintPlasma(ctx, sun, rnd);
-
-  const disc = document.createElement('canvas');
-  disc.width = DISC;
-  disc.height = DISC;
-  const dctx = disc.getContext('2d')!;
-  if (paintDiscLayers(dctx, sun)) {
-    ctx.drawImage(wrapDiscIntoMap(disc), 0, 0);
-  }
 
   if (texCache.size >= 12) texCache.clear();
   texCache.set(key, map);
@@ -597,6 +254,41 @@ function buildTexture(sun: SunSettings): HTMLCanvasElement {
 }
 
 /* ---------- WebGL sphere ---------- */
+
+const cLean = Math.cos(AXIS_LEAN);
+const sLean = Math.sin(AXIS_LEAN);
+
+/** Fills `mat` (column by column, for WebGL) with the turn from what you see to the star's own surface. */
+export function globeMatrix(mat: Float32Array, yaw: number, pitch: number, spin: number) {
+  const tilt = clamp(pitch - PITCH0, -1.2, 1.2);
+  // rot = rotZ(AXIS_LEAN) * rotY(yaw + spin) * rotX(-tilt), written out to avoid
+  // building several small arrays on every frame.
+  const a = yaw + spin;
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+  const ct = Math.cos(tilt);
+  const st = Math.sin(tilt);
+  // Ry * Rx(-tilt)
+  const m00 = ca;
+  const m01 = -sa * st;
+  const m02 = sa * ct;
+  const m10 = 0;
+  const m11 = ct;
+  const m12 = -st;
+  const m20 = -sa;
+  const m21 = -ca * st;
+  const m22 = ca * ct;
+  // Rz(AXIS_LEAN) * above, stored column-major for WebGL.
+  mat[0] = cLean * m00 - sLean * m10;
+  mat[1] = sLean * m00 + cLean * m10;
+  mat[2] = m20;
+  mat[3] = cLean * m01 - sLean * m11;
+  mat[4] = sLean * m01 + cLean * m11;
+  mat[5] = m21;
+  mat[6] = cLean * m02 - sLean * m12;
+  mat[7] = sLean * m02 + cLean * m12;
+  mat[8] = m22;
+}
 
 const VERT = `
 attribute vec2 aPos;
@@ -629,7 +321,11 @@ void main() {
   col *= mix(0.84, 1.12, light);
   float rim = pow(1.0 - z, 3.0);
   col += uGlow * rim * 0.55;
-  float a = smoothstep(1.0, 0.985, sqrt(r2));
+  // A few flat shades with a dot pattern between them, like an old 256-colour picture.
+  vec2 cell = mod(gl_FragCoord.xy, 2.0);
+  float dotAt = cell.x < 1.0 ? (cell.y < 1.0 ? 0.125 : 0.875) : (cell.y < 1.0 ? 0.625 : 0.375);
+  col = floor(col * 9.0 + dotAt) / 9.0;
+  float a = 1.0;
   gl_FragColor = vec4(col * a, a);
 }`;
 
@@ -708,8 +404,6 @@ export function createSunGlobe(canvas: HTMLCanvasElement, sun: SunSettings): Sun
   if (uTex) g.uniform1i(uTex, 0);
   g.uniform3f(uGlow, glowRgb[0], glowRgb[1], glowRgb[2]);
 
-  const cLean = Math.cos(AXIS_LEAN);
-  const sLean = Math.sin(AXIS_LEAN);
   // Reused column-major matrix, so a draw allocates nothing.
   const mat = new Float32Array(9);
 
@@ -725,8 +419,8 @@ export function createSunGlobe(canvas: HTMLCanvasElement, sun: SunSettings): Sun
       // browser to recalculate the whole stage every frame.
       const cssW = cssSize === undefined ? canvas.getBoundingClientRect().width : cssSize;
       if (cssW < 2) return;
-      const dpr = Math.min(2, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
-      const want = cssW * dpr;
+      // One dot for every two on screen, so the star matches the pixel sky.
+      const want = cssW / 2;
       let size = SIZE_STEPS[SIZE_STEPS.length - 1];
       for (let i = 0; i < SIZE_STEPS.length; i++) {
         if (SIZE_STEPS[i] >= want) {
@@ -750,34 +444,7 @@ export function createSunGlobe(canvas: HTMLCanvasElement, sun: SunSettings): Sun
       lastPitch = pitch;
       lastSpin = effSpin;
 
-      const tilt = clamp(pitch - PITCH0, -1.2, 1.2);
-      // rot = rotZ(AXIS_LEAN) * rotY(yaw + spin) * rotX(-tilt), written out to avoid
-      // building several small arrays on every frame.
-      const a = yaw + effSpin;
-      const ca = Math.cos(a);
-      const sa = Math.sin(a);
-      const ct = Math.cos(tilt);
-      const st = Math.sin(tilt);
-      // Ry * Rx(-tilt)
-      const m00 = ca;
-      const m01 = -sa * st;
-      const m02 = sa * ct;
-      const m10 = 0;
-      const m11 = ct;
-      const m12 = -st;
-      const m20 = -sa;
-      const m21 = -ca * st;
-      const m22 = ca * ct;
-      // Rz(AXIS_LEAN) * above, stored column-major for WebGL.
-      mat[0] = cLean * m00 - sLean * m10;
-      mat[1] = sLean * m00 + cLean * m10;
-      mat[2] = m20;
-      mat[3] = cLean * m01 - sLean * m11;
-      mat[4] = sLean * m01 + cLean * m11;
-      mat[5] = m21;
-      mat[6] = cLean * m02 - sLean * m12;
-      mat[7] = sLean * m02 + cLean * m12;
-      mat[8] = m22;
+      globeMatrix(mat, yaw, pitch, effSpin);
 
       g.viewport(0, 0, canvas.width, canvas.height);
       g.clearColor(0, 0, 0, 0);

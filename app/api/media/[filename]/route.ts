@@ -1,11 +1,14 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { DEMO_ALLOWED } from '@/lib/library';
 import { cleanAudioFilename, mimeForFile, UPLOAD_DIR } from '@/lib/store';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request, ctx: { params: Promise<{ filename: string }> }) {
+  // Only the testing library keeps its files here. A published site never serves them.
+  if (!DEMO_ALLOWED) return new Response('Not found', { status: 404 });
   const { filename } = await ctx.params;
   const safe = cleanAudioFilename(filename);
   if (!safe || safe !== filename || safe.includes('..')) {

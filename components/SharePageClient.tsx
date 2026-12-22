@@ -17,10 +17,12 @@ import {
   Volume2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { apiRateShare, apiRecordPlay, apiShare, errorMessage } from '@/lib/client';
+import { apiRateShare, apiRecordPlay, apiShare, downloadUrl, errorMessage } from '@/lib/client';
 import { clamp, cn, formatDuration, formatLongDuration, formatNumber, initials, pluralize } from '@/lib/format';
 import type { LockedSharePayload, PublicOwner, SharePayload } from '@/lib/types';
-import { Logo } from './Logo';
+import { PageSky } from './views/SpaceBackdrop';
+import { Logo, LogoSpinner } from './Logo';
+import { PlayerDock } from './PlayerDock';
 import { StarRating } from './StarRating';
 import { Equalizer, Waveform } from './Waveform';
 
@@ -54,7 +56,7 @@ function ShareSeek({
   return (
     <div
       ref={wrapRef}
-      className="seek-wave"
+      className="seek-wave pd-wave"
       role="slider"
       tabIndex={0}
       aria-label="Seek in track"
@@ -110,7 +112,7 @@ function PublicFooter() {
     <footer className="public-footer">
       <div className="public-footer-brand">
         <Logo />
-        <p>A quiet home for your music.</p>
+        <p>always in rotation.</p>
       </div>
       <div className="public-footer-links">
         <a href="/discover">Discover</a>
@@ -438,13 +440,14 @@ export function SharePageClient({ token }: { token: string }) {
 
   return (
     <div className="share-root">
+      <PageSky />
       <audio ref={audioRef} preload="metadata" className="app-audio" />
 
       {state.kind === 'loading' && (
         <div className="share-page">
           <PublicNav />
           <div className="boot-screen inline-boot">
-            <Loader2 size={22} className="spin" />
+            <LogoSpinner />
             <p className="eyebrow">[ opening the listening room ]</p>
           </div>
         </div>
@@ -655,7 +658,7 @@ export function SharePageClient({ token }: { token: string }) {
                       </button>
                       {payload.share.allowDownload ? (
                         <a
-                          href={t.audioUrl}
+                          href={downloadUrl(t.audioUrl, t.title)}
                           download
                           className="icon-btn bordered share-dl"
                           aria-label={`Download ${t.title}`}
@@ -728,7 +731,7 @@ export function SharePageClient({ token }: { token: string }) {
           <PublicFooter />
 
           {currentTrack && (
-            <div className="player-dock-wrap share-player-wrap">
+            <PlayerDock className="share-player-wrap">
               {error ? (
                 <div className="pd-error" role="alert" onClick={() => setError(null)}>
                   {error} <span>Dismiss</span>
@@ -801,7 +804,7 @@ export function SharePageClient({ token }: { token: string }) {
                   </div>
                 </div>
               </div>
-            </div>
+            </PlayerDock>
           )}
         </div>
       )}

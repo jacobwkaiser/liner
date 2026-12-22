@@ -136,12 +136,6 @@ button.pd-title:hover {
   color: var(--orange);
 }
 
-.pd-star {
-  width: 30px;
-  height: 30px;
-  flex-shrink: 0;
-}
-
 .pd-play {
   width: 42px;
   height: 42px;
@@ -621,46 +615,6 @@ input[type='range']::-moz-range-thumb {
   margin-bottom: 10px;
 }
 
-.np-slider-row {
-  margin-bottom: 12px;
-}
-
-.np-slider-row:last-of-type {
-  margin-bottom: 4px;
-}
-
-.np-slider-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12.5px;
-  margin-bottom: 5px;
-}
-
-.np-slider-label span {
-  color: var(--ink-2);
-  font-weight: 560;
-}
-
-.np-slider-label strong {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.np-slider-row input[type='range'] {
-  width: 100%;
-}
-
-.np-slider-scale {
-  display: flex;
-  justify-content: space-between;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  color: var(--muted);
-  margin-top: 4px;
-}
-
 .np-fineprint {
   font-size: 11px;
   color: var(--muted);
@@ -760,131 +714,6 @@ input[type='range']::-moz-range-thumb {
   height: 3px;
   border-radius: 50%;
   background: var(--muted-2);
-}
-
-/* varispeed speed chips, pitch switch and save row */
-.np-speed-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 9px;
-}
-
-.np-speed-chip {
-  min-width: 36px;
-  height: 26px;
-  padding: 0 8px;
-  border-radius: 99px;
-  border: 1px solid var(--line-strong);
-  background: transparent;
-  color: var(--ink-2);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 560;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
-}
-
-.np-speed-chip:hover {
-  border-color: var(--ink);
-  color: var(--ink);
-}
-
-.np-speed-chip.is-on {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--on-ink);
-}
-
-.np-varispeed-switch {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 9px 10px;
-  margin: 4px 0 12px;
-  border-radius: 13px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  text-align: left;
-  transition: border-color 0.16s ease, background-color 0.16s ease;
-}
-
-.np-varispeed-switch:hover {
-  border-color: var(--line-strong);
-}
-
-.np-varispeed-switch.is-on {
-  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
-  background: var(--accent-soft);
-}
-
-.np-switch {
-  width: 32px;
-  height: 19px;
-  border-radius: 99px;
-  background: var(--line-strong);
-  display: flex;
-  align-items: center;
-  padding: 2px;
-  flex-shrink: 0;
-  transition: background-color 0.18s ease;
-}
-
-.np-switch i {
-  display: block;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  background: var(--surface);
-  box-shadow: 0 1px 3px rgba(11, 11, 13, 0.25);
-  transition: transform 0.18s var(--ease);
-}
-
-.np-varispeed-switch.is-on .np-switch {
-  background: var(--accent);
-}
-
-.np-varispeed-switch.is-on .np-switch i {
-  transform: translateX(13px);
-}
-
-.np-varispeed-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.np-varispeed-copy strong {
-  font-size: 12.5px;
-  font-weight: 630;
-  color: var(--ink);
-}
-
-.np-varispeed-copy small {
-  font-size: 11px;
-  color: var(--muted);
-  line-height: 1.3;
-}
-
-.np-save-row {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 7px;
-  margin-top: 11px;
-  padding-top: 11px;
-  border-top: 1px solid var(--line);
-}
-
-.np-save-btn {
-  width: 100%;
-}
-
-.np-save-hint {
-  font-size: 11px;
-  color: var(--muted);
-  line-height: 1.4;
 }
 
 /* Five star rating in the player dock */

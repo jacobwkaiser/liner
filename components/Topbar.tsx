@@ -5,12 +5,10 @@ import { memo } from 'react';
 
 type TopbarProps = {
   sectionLabel: string;
-  unreadCount?: number;
   onMenu: () => void;
   onOpenSearch: () => void;
   onUpload: () => void;
   onRecord: () => void;
-  onOpenActivity?: () => void;
 };
 
 export const Topbar = memo(function Topbar({ sectionLabel, onMenu, onOpenSearch, onUpload, onRecord }: TopbarProps) {

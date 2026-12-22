@@ -18,11 +18,12 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { analyzeAudio } from '@/lib/audio';
-import { apiUploadVersion, errorMessage } from '@/lib/client';
+import { apiUploadVersion, downloadUrl, errorMessage } from '@/lib/client';
 import { copyToClipboard } from '@/lib/clipboard';
 import {
   ACCEPTED_AUDIO,
   MAX_UPLOAD_BYTES,
+  MAX_UPLOAD_MB,
   cn,
   formatBytes,
   formatDate,
@@ -30,16 +31,12 @@ import {
   formatRelative,
   isAudioFile,
   originalFileName,
-  projectDiscCount,
-  trackDisc,
   tracksForProject,
 } from '@/lib/format';
 import type { LibraryData, Track, TrackVersion } from '@/lib/types';
 import type { PlayerController } from '@/lib/useAudioPlayer';
 import type { ToastTone } from '@/lib/views';
 import { StarRating } from './StarRating';
-import { StemStudio } from './StemStudio';
-import { VarispeedStudio } from './VarispeedStudio';
 import { Waveform } from './Waveform';
 
 type TrackDrawerProps = {
@@ -70,8 +67,6 @@ export function TrackDrawer({
   onNotify,
 }: TrackDrawerProps) {
   const project = track.projectId ? data.projects.find((p) => p.id === track.projectId && !p.deletedAt) ?? null : null;
-  const discCount = project ? projectDiscCount(project, data.tracks) : 1;
-  const discValue = Math.min(trackDisc(track), discCount);
   const activeShare = data.shares.find((s) => s.targetType === 'track' && s.targetId === track.id && s.active);
 
   const [titleDraft, setTitleDraft] = useState(track.title);
@@ -231,7 +226,7 @@ export function TrackDrawer({
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      setVersionError('That file is larger than 150 MB. Use a smaller file.');
+      setVersionError(`That file is larger than ${MAX_UPLOAD_MB} MB. Use a smaller file.`);
       return;
     }
     setVersionError(null);
@@ -335,10 +330,6 @@ export function TrackDrawer({
             </div>
           </div>
 
-          <VarispeedStudio track={track} player={player} onDataChange={onDataChange} onNotify={onNotify} />
-
-          <StemStudio track={track} player={player} onDataChange={onDataChange} onNotify={onNotify} />
-
           <section className="drawer-section">
             <div className="drawer-section-head">
               <span className="eyebrow">Details</span>
@@ -381,27 +372,6 @@ export function TrackDrawer({
                     ))}
                 </select>
               </label>
-              {project && discCount > 1 ? (
-                <label className="drawer-field">
-                  <span className="field-label">Disc</span>
-                  <select
-                    value={discValue}
-                    onChange={(e) =>
-                      void runAction(
-                        'updateTrack',
-                        { trackId: track.id, patch: { discNumber: Number(e.target.value) } },
-                        `Moved to Disc ${e.target.value}`,
-                      )
-                    }
-                  >
-                    {Array.from({ length: discCount }, (_, i) => i + 1).map((n) => (
-                      <option key={n} value={n}>
-                        Disc {n}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
               <label className="drawer-field">
                 <span className="field-label">Folder</span>
                 <select
@@ -545,7 +515,7 @@ export function TrackDrawer({
                       )}
                       <a
                         className="icon-btn sm"
-                        href={version.audioUrl}
+                        href={downloadUrl(version.audioUrl, `${track.title} v${version.number}`)}
                         download
                         title={`Download v${version.number}`}
                         aria-label={`Download version ${version.number}`}

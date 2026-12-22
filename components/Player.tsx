@@ -2,6 +2,7 @@
 
 import {
   ArrowUpRight,
+  AudioLines,
   ChevronUp,
   Link2,
   Loader2,
@@ -20,6 +21,8 @@ import { useEffect, useRef } from 'react';
 import { clamp, cn, formatBytes, formatDuration, formatRelative, pluralize } from '@/lib/format';
 import type { Project } from '@/lib/types';
 import type { PlayerController } from '@/lib/useAudioPlayer';
+import { isGuestTrack } from '@/lib/socialTracks';
+import { PlayerDock } from './PlayerDock';
 import { StarRating } from './StarRating';
 import { Waveform } from './Waveform';
 
@@ -120,7 +123,7 @@ export function Player({
 }: PlayerProps) {
   const track = player.currentTrack;
   const duration = player.duration || track?.duration || 0;
-  const progress = duration > 0 ? clamp(player.currentTime / duration, 0, 1) : 0;
+  const guest = !!track && isGuestTrack(track.id);
   const project = track?.projectId ? projects.find((p) => p.id === track.projectId) : null;
 
   useEffect(() => {
@@ -143,7 +146,6 @@ export function Player({
   if (!track) return null;
 
   const queueCount = player.queue.length;
-  const tuningActive = player.speed !== 1 || player.pitch !== 0 || player.loopA != null;
   const canSetB = player.loopA != null && player.currentTime > player.loopA + 0.3;
   const loopLabel =
     player.loopA != null && player.loopB != null
@@ -154,7 +156,7 @@ export function Player({
 
   return (
     <>
-      <div className="player-dock-wrap">
+      <PlayerDock>
         {player.error && (
           <div className="pd-error" role="alert" onClick={player.clearError}>
             {player.error} <span>Dismiss</span>
@@ -175,22 +177,25 @@ export function Player({
               </span>
             </button>
             <div className="pd-meta">
-              <button type="button" className="pd-title" onClick={() => onOpenTrack(track.id)} title={track.title}>
-                {track.title}
-              </button>
+              {guest ? (
+                <span className="pd-title" title={track.title}>{track.title}</span>
+              ) : (
+                <button type="button" className="pd-title" onClick={() => onOpenTrack(track.id)} title={track.title}>
+                  {track.title}
+                </button>
+              )}
               <span className="pd-sub">
-                {project ? project.title : 'Single'} · v{track.version}
-                {player.speed !== 1 ? ` · ${player.speed.toFixed(2)}×` : ''}
+                {guest ? `by ${track.artist}` : `${project ? project.title : 'Single'} · v${track.version}`}
               </span>
             </div>
-            <span className="pd-rate" title={track.rating ? `Your rating: ${track.rating} of 5 stars` : 'Rate this track from 1 to 5 stars'}>
+            {!guest && <span className="pd-rate" title={track.rating ? `Your rating: ${track.rating} of 5 stars` : 'Rate this track from 1 to 5 stars'}>
               <StarRating
                 value={track.rating ?? 0}
                 onChange={(next) => onSetRating(track.id, next)}
                 size={14}
                 label={`Rate ${track.title} from 1 to 5 stars`}
               />
-            </span>
+            </span>}
           </div>
 
           <div className="pd-center">
@@ -245,12 +250,12 @@ export function Player({
           <div className="pd-right">
             <button
               type="button"
-              className={cn('icon-btn pd-btn pd-tune-btn', tuningActive && 'is-on')}
+              className={cn('icon-btn pd-btn pd-tune-btn', player.loopA != null && 'is-on')}
               onClick={() => onExpandedChange(true)}
-              aria-label="Speed, pitch and loop controls"
-              title="Speed, pitch & loop"
+              aria-label="Loop a part of the song"
+              title="Loop a part"
             >
-              <SlidersHorizontal size={17} />
+              <AudioLines size={17} />
             </button>
             <div className="pd-volume">
               <Volume2 size={16} />
@@ -275,7 +280,7 @@ export function Player({
             </button>
           </div>
         </div>
-      </div>
+      </PlayerDock>
 
       {expanded && (
         <div className="np-overlay" role="dialog" aria-modal="true" aria-label="Now playing">
@@ -284,6 +289,7 @@ export function Player({
             <div className="np-top">
               <span className="eyebrow">[ now playing · {pluralize(queueCount, 'track')} in queue ]</span>
               <div className="np-top-actions">
+                {!guest && <>
                 <button type="button" className="icon-btn bordered" onClick={() => onShareTrack(track.id)} title="Share track">
                   <Link2 size={16} />
                 </button>
@@ -299,6 +305,7 @@ export function Player({
                 >
                   <SlidersHorizontal size={16} />
                 </button>
+                </>}
                 <button type="button" className="icon-btn bordered" onClick={() => onExpandedChange(false)} aria-label="Close">
                   <X size={18} />
                 </button>

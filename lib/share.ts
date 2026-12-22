@@ -1,3 +1,4 @@
+import { generateToken, newId } from './store';
 import type { Db, PublicOwner, Share, SharePayload } from './types';
 
 export function publicOwner(owner: { name: string; handle: string; studioName: string }): PublicOwner {
@@ -83,4 +84,18 @@ export function buildSharePayload(db: Db, share: Share, owner: PublicOwner): Sha
       },
     ],
   };
+}
+
+/** The share link for a track or project, made if there is not one yet. */
+export function ensureShare(db: Db, targetType: Share['targetType'], targetId: string, now: string) {
+  const existing = db.shares.find((s) => s.targetType === targetType && s.targetId === targetId);
+  if (existing) return { share: existing, isNew: false };
+  let token = generateToken();
+  while (db.shares.some((s) => s.token === token)) token = generateToken();
+  const share: Share = {
+    id: newId('sh'), token, targetType, targetId, passwordHash: null, allowDownload: true, listed: false, active: true,
+    createdAt: now, plays: 0, listeners: 0,
+  };
+  db.shares.unshift(share);
+  return { share, isNew: true };
 }

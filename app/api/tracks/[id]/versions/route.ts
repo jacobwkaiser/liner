@@ -1,69 +1,39 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { NextResponse } from 'next/server';
 import { formatLongDuration } from '@/lib/format';
-import { audioExtension, mimeForFile, newId, readDb, sanitizeDb, writeDb, UPLOAD_DIR } from '@/lib/store';
+import { libraryErrorResponse, openLibrary, type OpenLibrary } from '@/lib/library';
+import { mimeForFile, newId, sanitizeDb } from '@/lib/store';
+import { cleanPeaks, readUpload, UploadError, type StoredUpload } from '@/lib/uploads';
 import type { TrackVersion } from '@/lib/types';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const MAX_BYTES = 160 * 1024 * 1024;
-
-function cleanPeaks(values: unknown): number[] {
-  if (Array.isArray(values) && values.length >= 8) {
-    return values.slice(0, 160).map((v) => {
-      const n = Number(v);
-      return Number.isFinite(n) ? Math.min(1, Math.max(0.06, n)) : 0.4;
-    });
-  }
-  return Array.from({ length: 96 }, (_, i) => 0.28 + 0.3 * Math.abs(Math.sin(i * 0.43)));
-}
-
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  let form: FormData;
+  let library: OpenLibrary;
+  let file: StoredUpload;
+  let note: string;
   try {
-    form = await request.formData();
-  } catch {
-    return NextResponse.json({ error: 'Could not read the upload.' }, { status: 400 });
+    library = await openLibrary();
+    const upload = await readUpload(request, library.account);
+    file = upload.files[0];
+    note = String(upload.fields.note ?? '').trim().slice(0, 240);
+  } catch (err) {
+    if (err instanceof UploadError) return NextResponse.json({ error: err.message }, { status: err.status });
+    return libraryErrorResponse(err);
   }
-
-  const file = form.get('file');
-  if (!(file instanceof File) || file.size === 0) {
-    return NextResponse.json({ error: 'Choose an audio file for the new version.' }, { status: 400 });
-  }
-  if (file.size > MAX_BYTES) {
-    return NextResponse.json({ error: 'That file is larger than 150 MB.' }, { status: 413 });
-  }
-  if (!(file.type.startsWith('audio/') || /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|webm)$/i.test(file.name))) {
-    return NextResponse.json({ error: 'That file is not a supported audio file.' }, { status: 415 });
-  }
-
-  let meta: Record<string, unknown> = {};
-  try {
-    meta = JSON.parse(String(form.get('meta') ?? '{}')) as Record<string, unknown>;
-  } catch {
-    meta = {};
-  }
-  const note = String(form.get('note') ?? '').trim().slice(0, 240);
-
-  const db = await readDb();
+  const { db } = library;
   const track = db.tracks.find((t) => t.id === id);
   if (!track) return NextResponse.json({ error: 'Track not found.' }, { status: 404 });
 
   const now = new Date().toISOString();
   const nextNumber = Math.max(0, ...track.versions.map((v) => v.number)) + 1;
   const versionId = newId('v');
-  const ext = audioExtension(file.name, file.type);
-  const storedName = `ver_${track.id}_${nextNumber}_${versionId.slice(-4)}.${ext}`;
-  await fs.mkdir(UPLOAD_DIR, { recursive: true });
-  await fs.writeFile(path.join(UPLOAD_DIR, storedName), Buffer.from(await file.arrayBuffer()));
 
-  const durationRaw = Number(meta.duration);
+  const durationRaw = Number(file.info.duration);
   const duration = Number.isFinite(durationRaw) && durationRaw > 0 ? durationRaw : track.duration;
-  const peaks = cleanPeaks(meta.peaks);
-  const audioUrl = `/api/media/${storedName}`;
+  const peaks = cleanPeaks(file.info.peaks);
+  const audioUrl = file.audioUrl;
   const version: TrackVersion = {
     id: versionId,
     number: nextNumber,
@@ -83,7 +53,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   track.size = file.size;
   track.peaks = peaks;
   track.version = nextNumber;
-  track.mime = file.type || mimeForFile(storedName);
+  track.mime = file.type || mimeForFile(audioUrl);
   track.updatedAt = now;
 
   const project = db.projects.find((p) => p.id === track.projectId && !p.deletedAt);
@@ -103,6 +73,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   db.activity = db.activity.slice(0, 80);
   db.updatedAt = now;
 
-  await writeDb(db);
+  try {
+    await library.save();
+  } catch (err) {
+    return libraryErrorResponse(err);
+  }
   return NextResponse.json(sanitizeDb(db));
 }

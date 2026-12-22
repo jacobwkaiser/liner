@@ -1,6 +1,6 @@
 'use client';
 
-import { Layers, Library, X } from 'lucide-react';
+import { Layers, Library, X, Users } from 'lucide-react';
 import { memo, type ReactNode } from 'react';
 import { cn } from '@/lib/format';
 import { ProfileAvatar } from './ProfileAvatar';
@@ -11,15 +11,9 @@ import { Logo } from './Logo';
 type SidebarProps = {
   data: LibraryData;
   view: View;
-  folderFilter: string | null;
   open: boolean;
   onNavigate: (view: View) => void;
   onOpenProject: (projectId: string) => void;
-  onOpenFolder: (folderId: string) => void;
-  onNewFolder: () => void;
-  onUpload: () => void;
-  onOpenShareLinks: () => void;
-  onResetDemo: () => void;
   onClose: () => void;
 };
 
@@ -70,11 +64,12 @@ export const Sidebar = memo(function Sidebar({ data, view, open, onNavigate, onO
         </div>
 
         <nav className="side-nav" aria-label="Main">
+          <SideItem icon={<Users size={18} />} label="Social" onClick={() => go('social')} />
           <SideItem
             icon={<Library size={18} />}
             label="Library"
             count={activeTracks.length}
-            active={view === 'library' || view === 'home' || view === 'projects' || view === 'track'}
+            active={view === 'library' || view === 'project' || view === 'trash'}
             onClick={() => go('library')}
           />
         </nav>
@@ -101,7 +96,7 @@ export const Sidebar = memo(function Sidebar({ data, view, open, onNavigate, onO
 
         <div className="profile-wrap">
           <div className="profile-btn">
-            <ProfileAvatar name={user.name} avatar={user.avatar} flair={user.flair} fx={user.fx} />
+            <ProfileAvatar name={user.name} avatar={user.avatar} />
             <span className="profile-txt">
               <strong>{user.name}</strong>
             </span>

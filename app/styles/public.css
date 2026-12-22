@@ -367,15 +367,7 @@
 }
 
 .public-footer .logo-img {
-  height: 24px;
-}
-
-.public-footer .logo-mark {
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
-  padding: 5px;
-  gap: 2px;
+  height: 36px;
 }
 
 .public-footer-links {
@@ -639,8 +631,8 @@
   display: flex;
   flex-direction: column;
   gap: 0;
-  padding: 10px 15px;
-  border-radius: 15px;
+  padding: 4px;
+  border-radius: 0;
   background: var(--ink);
   color: var(--on-ink);
   font-family: var(--font-serif);
@@ -648,14 +640,6 @@
   line-height: 0.95;
   transform: rotate(-5deg);
   box-shadow: 0 14px 26px -12px rgba(0, 0, 0, 0.5);
-}
-
-.disc-label small {
-  font-family: var(--font-mono);
-  font-size: 8px;
-  letter-spacing: 0;
-  color: rgba(248, 245, 238, 0.66);
-    margin-top: 4px;
 }
 
 .discover-loading {

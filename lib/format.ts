@@ -72,20 +72,6 @@ export function formatRelative(iso: string, nowMs: number = Date.now()) {
   return formatShortDate(iso);
 }
 
-export function formatClock(iso: string) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-}
-
-export function formatLongDate(date: Date) {
-  return date.toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  });
-}
-
 export function formatNumber(n: number) {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
   if (n >= 10_000) return `${(n / 1000).toFixed(1)}k`;
@@ -99,46 +85,22 @@ export function titleFromFilename(filename: string) {
   return cleaned.replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-export function trackDisc(track: Pick<Track, 'discNumber'>): number {
-  const n = Math.floor(Number(track.discNumber ?? 1));
-  return Number.isFinite(n) && n >= 1 ? Math.min(12, n) : 1;
-}
-
-export function projectDiscCount(project: Pick<Project, 'id' | 'discs'> | null | undefined, tracks: Track[]): number {
-  if (!project) return 1;
-  const declared = Math.floor(Number(project.discs ?? 1));
-  const fromTracks = tracks.reduce(
-    (max, t) => (t.projectId === project.id && !t.deletedAt ? Math.max(max, trackDisc(t)) : max),
-    1,
-  );
-  const base = Number.isFinite(declared) && declared >= 1 ? declared : 1;
-  return Math.max(1, Math.min(12, Math.max(base, fromTracks)));
-}
-
 export function projectTracks(tracks: Track[], project: Project) {
   const byId = new Map(tracks.map((t) => [t.id, t]));
   return project.trackIds
     .map((id) => byId.get(id))
-    .filter((t): t is Track => Boolean(t) && !t!.deletedAt)
-    .sort((a, b) => trackDisc(a) - trackDisc(b));
+    .filter((t): t is Track => Boolean(t) && !t!.deletedAt);
 }
 
 export function tracksForProject(tracks: Track[], projectId: string | null) {
   if (!projectId) return tracks.filter((t) => !t.deletedAt && !t.projectId);
   return tracks
     .filter((t) => !t.deletedAt && t.projectId === projectId)
-    .sort(
-      (a, b) =>
-        trackDisc(a) - trackDisc(b) || new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-    );
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 }
 
 export function sumDuration(tracks: Track[]) {
   return tracks.reduce((sum, t) => sum + (t.duration || 0), 0);
-}
-
-export function sumSize(tracks: Track[]) {
-  return tracks.reduce((sum, t) => sum + (t.size || 0), 0);
 }
 
 export function pluralize(n: number, word: string, plural?: string) {
@@ -154,21 +116,8 @@ export function initials(name: string) {
     .join('');
 }
 
-export function greet(date: Date) {
-  const h = date.getHours();
-  if (h < 5) return 'Still up';
-  if (h < 12) return 'Good morning';
-  if (h < 18) return 'Good afternoon';
-  return 'Good evening';
-}
-
 export function clamp(n: number, min: number, max: number) {
   return Math.min(max, Math.max(min, n));
-}
-
-export function formatPitch(semitones: number) {
-  if (semitones === 0) return 'Original';
-  return `${semitones > 0 ? '+' : ''}${semitones} st`;
 }
 
 export const COVER_OPTIONS = [
@@ -191,9 +140,9 @@ export function isAudioFile(file: File) {
   return /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|webm)$/i.test(file.name);
 }
 
-export const MAX_UPLOAD_BYTES = 150 * 1024 * 1024;
-export const STORAGE_LIMIT_BYTES = 2 * 1024 * 1024 * 1024;
-
+/** Supabase's free plan takes files up to 50 MB. Keep in step with the `music` bucket limit. */
+export const MAX_UPLOAD_MB = 50;
+export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 /** The last part of a file URL, e.g. "velvet-static-v3.mp3". */
 export function fileNameFromUrl(url: string): string {
   const last = (url.split('?')[0].split('/').pop() || '').trim();
@@ -208,11 +157,6 @@ export function fileNameFromUrl(url: string): string {
 export function originalFileName(item: { originalFileName?: string; audioUrl: string }): string {
   const name = item.originalFileName?.trim();
   return name || fileNameFromUrl(item.audioUrl);
-}
-
-/** Average of listener star ratings, or 0 when nobody has rated the track yet. */
-export function ratingAvg(sum = 0, count = 0): number {
-  return count > 0 ? sum / count : 0;
 }
 
 export type RatingLike = { rating?: number; ratingsSum?: number; ratingsCount?: number };

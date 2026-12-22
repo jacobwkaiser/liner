@@ -1,31 +1,23 @@
 import { cn } from '@/lib/format';
 
 /**
- * The orbit wordmark. `light` is for dark surfaces (always the cream logo); otherwise the
- * logo follows the system theme: obsidian ink on porcelain, cream on obsidian.
+ * The orbit logo with white letters, for dark backgrounds. The dark-letter one is for light spots.
+ * Rules and files: `brand-kit/`.
  */
 export function Logo({
   onClick,
   popoverTarget,
   label = 'orbit home',
   className,
-  light = false,
 }: {
   onClick?: () => void;
   popoverTarget?: string;
   label?: string;
   className?: string;
-  light?: boolean;
 }) {
-  const inner = light ? (
+  const inner = (
     // eslint-disable-next-line @next/next/no-img-element
-    <img className="logo-img" src="/orbit-logo.png" alt="" draggable={false} />
-  ) : (
-    <picture>
-      <source media="(prefers-color-scheme: light)" srcSet="/orbit-logo-dark.png" />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="logo-img" src="/orbit-logo.png" alt="" draggable={false} />
-    </picture>
+    <img className="logo-img" src="/brand/orbit-logo-worn-white-no-reflection-no-tagline.png" alt="" width={1168} height={336} draggable={false} />
   );
   if (onClick || popoverTarget) {
     return (
@@ -39,4 +31,10 @@ export function Logo({
       {inner}
     </a>
   );
+}
+
+/** The logo's glass ball, spinning, for full-page loading. */
+export function LogoSpinner() {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img className="logo-spinner spin" src="/brand/orbit-ball.png" alt="" width={36} height={36} draggable={false} />;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { BadgeCheck, LayoutGrid, Link2, Orbit, Pause, Pin, Play, Plus, Search, SlidersHorizontal, ZoomIn, ZoomOut, LocateFixed } from 'lucide-react';
+import { LayoutGrid, Link2, Orbit, Pause, Pin, Play, Plus, Search, SlidersHorizontal, ZoomIn, ZoomOut, LocateFixed } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -12,17 +12,11 @@ import {
   sunCssVars,
   type Customization,
 } from '@/lib/customize';
+import { createSunMotion, type SunMotion } from '@/lib/liquidSun';
+import { createSoundReader, loadSongSound, type SongSound } from '@/lib/songSound';
 import type { SunGlobe } from '@/lib/sunGlobe';
-import { cn, initials } from '@/lib/format';
-import { FRIENDS } from '@/lib/friends';
-import { combinedRating } from '@/lib/format';
-import { SHOWCASE_LOOK, showcaseTracks } from '@/lib/showcase';
+import { cn, combinedRating } from '@/lib/format';
 import type { LibraryData, Track } from '@/lib/types';
-import { libraryStats } from '@/lib/unlocks';
-import { AdminIcon } from '../AdminIcon';
-import { AdminPanel } from '../AdminPanel';
-import { FriendProfileModal } from '../FriendProfileModal';
-import { GiftModal } from '../GiftModal';
 import { Logo } from '../Logo';
 import { ProfileAvatar } from '../ProfileAvatar';
 import { RatingBadge } from '../RatingBadge';
@@ -42,97 +36,93 @@ type StageViewProps = {
   onLogOut: () => void;
   currentId: string | null;
   isPlaying: boolean;
+  /** The song in the player, from your library or from Social. */
+  playingTrack: Track | null;
+  /** The exact playing time in seconds, read every frame. */
+  getPlayTime: () => number;
   onAddTrack: () => void;
+  onOpenSocial: () => void;
   onOpenTrack: (trackId: string) => void;
   onPlayTrack: (trackId: string, queueIds: string[]) => void;
   /** Opens the profile editor. */
   onEditProfile: () => void;
-  /** Sends a friend a flair and/or reward, paid with star points. */
-  onGift: (friendId: string, gift: { flair?: string; fx?: string }) => void;
-  /** Unlocks a milestone early with star points. */
-  onBuyUnlock: (milestoneId: string) => void;
-  /** Buys a star shop effect with star points. */
-  onBuyStar: (itemId: string) => void;
-  /** Runs an admin testing goodie. */
-  onAdmin: (mode: string) => void;
-  /** Opens the reset demo confirmation. */
-  onResetDemo: () => void;
 };
 
 const BASE = 144; // every cover is laid out at this size, then scaled
 const FLIGHT_MS = 1100;
 
 // Intro timeline, in ms: text shuffles, covers stack up in the middle, then fly out to float.
-const ZOOM_MIN = -7.2;
+const ZOOM_MIN = -2.4; // far enough to see every song as a star around your sun
 const ZOOM_MAX = 2.4;
 const D0 = 14; // camera distance from the sun at rest
 const PITCH0 = 0.6; // resting view angle, a little above the orbits
 const PITCH_MAX = 1.45;
+const CENTRE = { x: 0, y: 0, z: 0 }; // the sun
 const SUN = 120;
 const STAR_START = 38; // beyond this distance a track is only a star
 const STAR_END = 26; // inside this it is a full cover
 const smooth = (v: number) => v * v * (3 - 2 * v);
-type Orbit = { R: number; inc: number; node: number; lift?: number; baseInc?: number; baseNode?: number };
-/** `flat` (0..1) pulls every orbit in a system onto one shared flat plane. */
-function flatOrbit(o: Orbit, flat = 0): Orbit {
-  if (flat <= 0) return o;
-  const f = 1 - Math.min(1, flat);
-  const baseInc = o.baseInc ?? o.inc;
-  const baseNode = o.baseNode ?? o.node;
-  return {
-    R: o.R,
-    inc: baseInc + (o.inc - baseInc) * f,
-    node: baseNode + (o.node - baseNode) * f,
-    lift: (o.lift ?? 0) * f,
-  };
-}
+type Orbit = { R: number; inc: number; node: number; lift?: number };
 /** A point on a tilted circular orbit around the sun, in world units (y is up). */
-function orbitPoint(o: Orbit, th: number, spread = 1, tilt = 1, height = 0): [number, number, number] {
+function orbitPoint(o: Orbit, th: number, spread = 1, tilt = 1): [number, number, number] {
   const x0 = o.R * spread * Math.cos(th);
   const z0 = o.R * spread * Math.sin(th);
-  const y1 = z0 * Math.sin(o.inc * tilt) + (o.lift ?? 0) + height;
+  const y1 = z0 * Math.sin(o.inc * tilt) + (o.lift ?? 0);
   const z1 = z0 * Math.cos(o.inc * tilt);
   return [x0 * Math.cos(o.node) + z1 * Math.sin(o.node), y1, -x0 * Math.sin(o.node) + z1 * Math.cos(o.node)];
 }
 
-// Halo rings around a star: radius (in star radii), base tilt, and drift speed.
-const RING_SPECS: [number, number][] = [
-  [1.88, -0.36],
-  [1.68, -0.3],
-  [1.42, 0.4],
-  [1.2, 0.46],
-];
-const RING_WIDTH = [2.8, 6, 2.2, 2];
-const RING_ALPHA = [0.55, 0.2, 0.42, 0.32];
+// The trail behind each CD: how far back along the orbit it reaches, and in how many pieces.
+const TRAIL_ARC = 1.05;
+const TRAIL_STEPS = 22;
+
 const INTRO = { stackAt: 1100, pop: 280, hold: 320, fly: 1150, spread: 350 };
 let introPlayed = false; // play once per page load, not every time you come back home
 
 const SHUFFLE_GLYPHS = 'abcdefghijklmnopqrstuvwxyz0123456789&%$#@+*';
 const randomGlyph = () => SHUFFLE_GLYPHS[Math.floor(Math.random() * SHUFFLE_GLYPHS.length)];
 
-/** '#rrggbb' to 'r, g, b' for canvas colours. */
-function hexRgbStr(hex: string): string {
-  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
-  if (!m) return '255, 176, 80';
-  return `${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}`;
+/** The cover as it is printed on a CD: a small picture in the same big pixels as the sky. */
+const CD_PIXELS = 72;
+function CdArt({ src }: { src: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const image = new Image();
+    let stale = false;
+    image.onload = () => {
+      const g = ref.current?.getContext('2d');
+      if (stale || !g) return;
+      const n = CD_PIXELS;
+      const side = Math.min(image.naturalWidth, image.naturalHeight);
+      g.clearRect(0, 0, n, n);
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side, side, 0, 0, n, n);
+      // A checker of darker dots, like the sky's shading, and a little of the night's colour.
+      g.fillStyle = 'rgb(14 8 40 / 14%)';
+      for (let y = 0; y < n; y++) for (let x = y & 1; x < n; x += 2) g.fillRect(x, y, 1, 1);
+      g.fillStyle = 'rgb(40 24 92 / 10%)';
+      g.fillRect(0, 0, n, n);
+      // Cut the circle row by row, so its edge is stepped rather than smooth.
+      for (let y = 0; y < n; y++) {
+        const half = Math.round(Math.sqrt(Math.max(0, (n / 2) ** 2 - (y + 0.5 - n / 2) ** 2)));
+        g.clearRect(0, y, n / 2 - half, 1);
+        g.clearRect(n / 2 + half, y, n / 2 - half, 1);
+      }
+    };
+    image.src = src;
+    return () => {
+      stale = true;
+    };
+  }, [src]);
+  return <canvas ref={ref} className="cd-art" width={CD_PIXELS} height={CD_PIXELS} aria-hidden="true" />;
 }
 
-/** The star shop Holo orbit shifts through a few bright colours over six seconds. */
-function holoColor(time: number): string {
-  const stops = [
-    [123, 232, 255],
-    [181, 155, 255],
-    [255, 155, 220],
-    [255, 205, 150],
-    [123, 232, 255],
-  ];
-  const f = (((time / 6) % 1) + 1) % 1;
-  const seg = f * 4;
-  const i = Math.min(3, Math.floor(seg));
-  const k = seg - i;
-  const a = stops[i];
-  const b = stops[i + 1];
-  return `rgb(${Math.round(a[0] + (b[0] - a[0]) * k)}, ${Math.round(a[1] + (b[1] - a[1]) * k)}, ${Math.round(a[2] + (b[2] - a[2]) * k)})`;
+/** Height of the song's waveform at a point along it (0 to 1), from its saved peaks. */
+function peakAt(peaks: number[], f: number) {
+  if (!peaks.length) return 0.4;
+  // Loud songs have nearly flat peaks, so the quiet parts are pushed down to give it some shape.
+  const peak = peaks[Math.min(peaks.length - 1, Math.floor(f * peaks.length))];
+  return Math.max(0.08, Math.min(1, peak) ** 2.2) * 1.15;
 }
 
 /** Small cached sparkle image for distant tracks, drawn on the orbit canvas. */
@@ -141,17 +131,21 @@ function starSprite(): HTMLCanvasElement | null {
   if (starSpriteCache) return starSpriteCache;
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
-  c.width = c.height = 64;
+  c.width = c.height = 9;
   const g = c.getContext('2d');
   if (!g) return null;
-  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.16, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.3, 'rgba(196,214,255,0.6)');
-  grad.addColorStop(0.52, 'rgba(170,195,255,0.16)');
-  grad.addColorStop(1, 'rgba(160,190,255,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
+  // A four-pointed pixel sparkle, the same shape as the big stars in the sky.
+  g.fillStyle = 'rgba(196,214,255,0.4)';
+  g.fillRect(3, 3, 3, 3);
+  g.fillStyle = '#fff';
+  g.fillRect(4, 4, 1, 1);
+  for (let i = 1; i <= 4; i++) {
+    g.globalAlpha = 1 - i * 0.2;
+    g.fillRect(4 + i, 4, 1, 1);
+    g.fillRect(4 - i, 4, 1, 1);
+    g.fillRect(4, 4 + i, 1, 1);
+    g.fillRect(4, 4 - i, 1, 1);
+  }
   starSpriteCache = c;
   return c;
 }
@@ -186,7 +180,7 @@ function ShuffleWord({ leaving }: { leaving: boolean }) {
     >
       <span className="stage-intro-text">{text}</span>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="stage-intro-logo" src="/orbit-logo.png" alt="" draggable={false} />
+      <img className="stage-intro-logo" src="/brand/orbit-logo-worn-white-no-reflection-no-tagline.png" alt="" draggable={false} />
     </div>
   );
 }
@@ -229,12 +223,8 @@ function gridLayout(width: number, count: number) {
   };
 }
 
-export const StageView = memo(function StageView({ data, arriving, touring, onTourChange, onLogOut, currentId, isPlaying, onAddTrack, onOpenTrack, onPlayTrack, onEditProfile, onGift, onBuyUnlock, onBuyStar, onAdmin, onResetDemo }: StageViewProps) {
+export const StageView = memo(function StageView({ data, arriving, touring, onTourChange, onLogOut, currentId, isPlaying, playingTrack, getPlayTime, onAddTrack, onOpenSocial, onOpenTrack, onPlayTrack, onEditProfile }: StageViewProps) {
   const [mode, setMode] = useState<'orbit' | 'grid'>('orbit');
-  // Friend id for the open gift dialog, or null when it is closed.
-  const [giftFriend, setGiftFriend] = useState<string | null>(null);
-  // Friend id for the open profile card, or null when it is closed.
-  const [friendProfile, setFriendProfile] = useState<string | null>(null);
   const locked = arriving || touring;
   const [tourIndex, setTourIndex] = useState(0);
   const [readyStop, setReadyStop] = useState<TourStop | null>(null);
@@ -246,14 +236,7 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
   const skipRef = useRef(false);
   const stageRef = useRef<HTMLDivElement>(null);
   // Zoom: 0 = the resting distance from the sun, positive = closer, negative = further out.
-  const zoomRef = useRef({ target: 0, cur: 0, tau: 130 });
-  // Which solar system the camera is centred on (0 = yours) and where that is in the galaxy.
-  const focusRef = useRef({ sys: 0, x: 0, y: 0, z: 0, flyUntil: 0 });
-  const [focusId, setFocusId] = useState('me');
-  // True once you pull far enough back to see the whole galaxy. There only your star keeps
-  // your look; the sky, orbits and labels return to the default look.
-  const [galaxy, setGalaxy] = useState(false);
-  const galaxyRef = useRef(false);
+  const zoomRef = useRef({ target: 0, cur: 0 });
   // Slow device mode: if frames keep arriving late, stop the heaviest effects so the
   // stage stays smooth. It only turns on, never flips back during a visit.
   const [lite, setLite] = useState(false);
@@ -266,19 +249,14 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
   // Custom look: null until the saved value loads, so the default never overwrites it.
   const [custom, setCustom] = useState<Customization | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
-  const [adminOpen, setAdminOpen] = useState(false);
   const look = custom ?? DEFAULT_CUSTOMIZATION;
   const customRef = useRef(look);
   customRef.current = look;
   const customOpenRef = useRef(customOpen);
   customOpenRef.current = customOpen;
-  const adminOpenRef = useRef(adminOpen);
-  adminOpenRef.current = adminOpen;
   // Music stats: opens when you zoom all the way into your own star. `statsArmedRef` turns
   // true again once you pull back out, so closing the sheet does not open it straight away.
   const [statsOpen, setStatsOpen] = useState(false);
-  // Which system's stats the sheet shows: 0 is yours, then Orbit, then the friends.
-  const [statsSys, setStatsSys] = useState(0);
   const statsOpenRef = useRef(statsOpen);
   statsOpenRef.current = statsOpen;
   const statsArmedRef = useRef(true);
@@ -314,13 +292,43 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
   const scrollRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const coverRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  // Each cover is printed on a CD that tilts as it floats. This is the part that tilts.
+  const discRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const lightRefs = useRef<Map<string, HTMLSpanElement>>(new Map());
+  // The CD under the mouse or keyboard focus turns to face you.
+  const facingRef = useRef<string | null>(null);
+  const playingRef = useRef(currentId);
+  playingRef.current = currentId;
   const metaRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-  const sunRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const sunGlobes = useRef<Array<SunGlobe | null>>([]);
-  // Each sun's halo rings are a small canvas drawn live from 3D behind the star.
-  const sunRingRefs = useRef<Array<HTMLCanvasElement | null>>([]);
-  const sunRingCtx = useRef<Array<CanvasRenderingContext2D | null>>([]);
-  // Orbit lines and distant track stars share one canvas behind the covers.
+  const sunWrapRef = useRef<HTMLDivElement>(null);
+  const sunGlobe = useRef<SunGlobe | null>(null);
+  const sunMotion = useRef<SunMotion | null>(null);
+  // The song the liquid sun is moving to: its sound once studied, its saved waveform until then.
+  const heardRef = useRef<{ track: Track; sound: SongSound | null } | null>(null);
+  const soundUrl = playingTrack?.audioUrl;
+  const listening = isPlaying && look.sun.liquid;
+  useEffect(() => {
+    if (!listening || !playingTrack) {
+      heardRef.current = null;
+      return;
+    }
+    const heard = { track: playingTrack, sound: null as SongSound | null };
+    heardRef.current = heard;
+    const stop = new AbortController();
+    // Wait a moment, so skipping through songs does not fetch every one of them.
+    const timer = window.setTimeout(() => {
+      void loadSongSound(playingTrack.audioUrl, playingTrack.duration, stop.signal).then((sound) => {
+        heard.sound = sound;
+      });
+    }, 500);
+    return () => {
+      window.clearTimeout(timer);
+      stop.abort();
+    };
+    // Only a different song needs studying, not an edit to its details.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [soundUrl, listening]);
+  // Orbit trails and distant track stars share one canvas behind the covers.
   const ringsRef = useRef<HTMLCanvasElement>(null);
   // Camera orbiting the sun: yaw goes all the way round, pitch tilts up and down. t* are targets.
   const camRef = useRef({ yaw: 0, pitch: PITCH0, ty: 0, tp: PITCH0, vy: 0, vp: 0, dragging: false });
@@ -356,128 +364,48 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
     const order = [...head, ...tracks.filter((t) => !seen.has(t.id))];
     return new Map(order.map((t, i) => [t.id, i]));
   }, [tracks, data.projects]);
-  // The Orbit system (formerly Showcase): pinned picks first, then the best-rated songs.
-  const showcase = useMemo(() => showcaseTracks(tracks), [tracks]);
-  // Flair and reward you sent to each friend with star points (latest gift wins).
-  const giftLook = useMemo(() => {
-    const map = new Map<string, { flair: string | null; fx: string | null }>();
-    for (const g of data.stars?.gifts ?? []) {
-      const cur = map.get(g.friendId) ?? { flair: null, fx: null };
-      if (g.flair) cur.flair = g.flair;
-      if (g.fx) cur.fx = g.fx;
-      map.set(g.friendId, cur);
-    }
-    return map;
-  }, [data.stars?.gifts]);
-
-  // Your system sits at the middle of the galaxy; each friend's is out in the dark around it.
-  // Friends carry their own chosen look; only your system follows your customization.
-  const systems = useMemo(
-    () => [
-      {
-        id: 'me',
-        name: data.user.name,
-        own: true,
-        showcase: false,
-        verified: false,
-        pos: [0, 0, 0] as [number, number, number],
-        look: null as Customization | null,
-        tracks,
-        nowPlayingId: null as string | null,
-        flair: null as string | null,
-        fx: null as string | null,
-      },
-      {
-        id: 'showcase',
-        name: 'Orbit',
-        own: false,
-        showcase: true,
-        verified: true,
-        pos: [-30, 9, 34] as [number, number, number],
-        look: SHOWCASE_LOOK as Customization | null,
-        tracks: showcase,
-        nowPlayingId: null as string | null,
-        flair: null as string | null,
-        fx: null as string | null,
-      },
-      ...FRIENDS.map((f) => ({
-        id: f.id,
-        name: f.name,
-        own: false,
-        showcase: false,
-        verified: false,
-        pos: f.pos,
-        look: f.look as Customization | null,
-        tracks: f.tracks,
-        nowPlayingId: f.nowPlayingId as string | null,
-        flair: giftLook.get(f.id)?.flair ?? (null as string | null),
-        fx: giftLook.get(f.id)?.fx ?? (null as string | null),
-      })),
-    ],
-    [tracks, showcase, data.user.name, giftLook],
-  );
-  const systemsRef = useRef(systems);
-  systemsRef.current = systems;
-
-  // Each track orbits its sun on its own tilted ring: inner rings are quicker, outer ones slow.
-  const orbits = useMemo(
-    () =>
-      systems.flatMap((sys, si) => {
-        const list = sys.tracks;
-        const n = Math.max(list.length, 1);
-        const order = [...list].sort((a, b) => seeded(a.id, 3) - seeded(b.id, 3));
-        const rank = new Map(order.map((t, i) => [t.id, i]));
-        const queue = list.map((t) => t.id);
-        // Every ring in one system lies in the same flat plane, tilted only as a whole system.
-        // Nested rings on one plane can never cross each other, in space or on screen.
-        const planeInc = (seeded(sys.id, 5) - 0.5) * 0.9;
-        const planeNode = seeded(sys.id, 9) * Math.PI * 2;
-        return list.map((track, index) => {
-          const depth = 0.15 + 0.85 * seeded(track.id, 1);
-          // Rings sit in evenly spaced lanes (with a small nudge inside each lane), so a track
-          // always has its own ring and two orbits never share or collide on the same path.
-          const spacing = n > 1 ? 4.4 / (n - 1) : 0;
-          const lane = Math.max(0, Math.min(n - 1, (rank.get(track.id) ?? 0) + (seeded(track.id, 4) - 0.5) * 0.56));
-          const R = (3.1 + spacing * lane) * (sys.own ? 1 : 0.8);
-          return {
-            // Unique per system: a Showcase song is also one of your own orbits.
-            id: `${sys.id}:${track.id}`,
-            track,
-            queue,
-            sys: si,
-            own: sys.own,
-            // Showcase songs behave like your own: tap to open them, and they get a play button.
-            mine: sys.own || sys.showcase,
-            sysName: sys.name,
-            gi: sys.own ? gridIndex.get(track.id) ?? index : -1, // slot in the grid: pinned songs and pinned projects first
-            depth,
-            R,
-            // Each orbit gets its own tilt, turn and lift, so the rings sit at different
-            // heights instead of one flat disc.
-            baseInc: planeInc,
-            baseNode: planeNode,
-            inc: planeInc + (seeded(track.id, 6) - 0.5) * 1.1,
-            node: planeNode + (seeded(track.id, 8) - 0.5) * 2.2,
-            lift: (seeded(track.id, 7) - 0.5) * 2.6,
-            theta0: (index / n) * Math.PI * 2 + seeded(track.id, 2) * 0.5,
-            omega: 0.22 / Math.pow(R, 1.5),
-            size: 38 + 116 * depth * depth,
-            delay: sys.own ? (index / n) * 0.3 : 0,
-          };
-        });
-      }),
-    [systems, gridIndex],
-  );
+  // Each track orbits the sun on its own tilted ring: inner rings are quicker, outer ones slow.
+  const orbits = useMemo(() => {
+    const n = Math.max(tracks.length, 1);
+    const order = [...tracks].sort((a, b) => seeded(a.id, 3) - seeded(b.id, 3));
+    const rank = new Map(order.map((t, i) => [t.id, i]));
+    const planeInc = (seeded('me', 5) - 0.5) * 0.9;
+    const planeNode = seeded('me', 9) * Math.PI * 2;
+    // Rings sit in evenly spaced lanes (with a small nudge inside each lane), so a track
+    // always has its own ring and two orbits never share or collide on the same path.
+    const spacing = n > 1 ? 4.4 / (n - 1) : 0;
+    return tracks.map((track, index) => {
+      const depth = 0.15 + 0.85 * seeded(track.id, 1);
+      const lane = Math.max(0, Math.min(n - 1, (rank.get(track.id) ?? 0) + (seeded(track.id, 4) - 0.5) * 0.56));
+      const R = 3.1 + spacing * lane;
+      return {
+        id: track.id,
+        track,
+        gi: gridIndex.get(track.id) ?? index, // slot in the grid: pinned songs and pinned projects first
+        depth,
+        R,
+        // Each orbit gets its own tilt, turn and lift, so the rings sit at different
+        // heights instead of one flat disc.
+        inc: planeInc + (seeded(track.id, 6) - 0.5) * 1.1,
+        node: planeNode + (seeded(track.id, 8) - 0.5) * 2.2,
+        lift: (seeded(track.id, 7) - 0.5) * 2.6,
+        theta0: (index / n) * Math.PI * 2 + seeded(track.id, 2) * 0.5,
+        omega: 0.22 / Math.pow(R, 1.5),
+        size: 38 + 116 * depth * depth,
+        delay: (index / n) * 0.3,
+      };
+    });
+  }, [tracks, gridIndex]);
 
   // Follow two real covers, prioritising larger artwork. An empty library can
-  // still tour the sun, friends and the flight home.
+  // still tour the sun and the flight home.
   const examples = useMemo(() => {
-    const [play, share] = orbits.filter((o) => o.own).sort((a, b) => b.size - a.size);
+    const [play, share] = [...orbits].sort((a, b) => b.size - a.size);
     return { play, share: share ?? play };
   }, [orbits]);
   const stops: TourStop[] = examples.play
-    ? ['sun', 'play', 'share', 'friends', 'home']
-    : ['sun', 'friends', 'home'];
+    ? ['sun', 'play', 'share', 'home']
+    : ['sun', 'home'];
   const stop = touring ? stops[tourIndex] : null;
   const stopRef = useRef(stop);
   stopRef.current = stop;
@@ -488,6 +416,8 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
     const canvas = canvasRef.current;
     if (!scroller || !canvas) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const motion = (sunMotion.current ??= createSunMotion(reduce));
+    const reader = createSoundReader();
     const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
     let progress = modeRef.current === 'grid' ? 1 : 0; // 0 = orbit, 1 = grid
     let last = performance.now();
@@ -534,17 +464,20 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
     resizeObserver.observe(scroller);
     // The orbit canvas only redraws when the camera or the look changes.
     let ringCam = '';
-    // Reused each frame so the loop does not build a new array every time.
-    const sysVis: number[] = [];
     // Distant track stars wait here until the orbit canvas paints them (x, y, size, alpha).
     const starQueue: number[] = [];
+    // How far each CD has turned to face you, and how tall each orbit's waveform has grown (0 to 1).
+    const facing = new Map<string, number>();
+    // How bright the trails behind the CDs are right now (0 to 1).
+    let trail = 0;
+    const waves = new Map<string, number>();
     // The sky's zoom and pan variables are written straight onto the two layers that use
     // them, so changing them does not restyle the whole sky.
     let skyHost: HTMLElement | null = null;
     let skyNebula: HTMLElement | null = null;
     let skyStarsEl: HTMLElement | null = null;
 
-    const n = orbits.filter((o) => o.own).length;
+    const n = orbits.length;
     const per = Math.min(100, 900 / Math.max(n, 1));
     const flyAt = INTRO.stackAt + Math.max(n - 1, 0) * per + INTRO.pop + INTRO.hold;
     const endAt = flyAt + INTRO.fly + INTRO.spread;
@@ -591,33 +524,18 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
       pointer.y += (pointer.ty - pointer.y) * 0.04;
       const time = reduce ? 0 : (now - start) / 1000;
       const set = customRef.current;
-      // Far out, everything around your star returns to the default look while the star
-      // itself keeps your settings. A friend's system always uses the look they picked.
-      const mine = galaxyRef.current ? DEFAULT_CUSTOMIZATION : set;
-      const lookFor = (si: number): Customization => (si === 0 ? mine : systems[si]?.look ?? set);
-      const starLookFor = (si: number): Customization => (si === 0 ? set : systems[si]?.look ?? set);
 
       const zoom = zoomRef.current;
-      const manualFocus = focusRef.current;
-      if (modeRef.current === 'grid' || introOn) {
-        zoom.target = 0;
-        if (manualFocus.sys !== 0) {
-          manualFocus.sys = 0;
-          setFocusId('me');
-        }
-      }
-      zoom.tau = now < manualFocus.flyUntil ? 420 : 130;
-      zoom.cur = reduce ? zoom.target : zoom.cur + (zoom.target - zoom.cur) * (1 - Math.exp(-dt / zoom.tau));
-      // Zooming all the way into any star opens its stats sheet: your own library, the
-      // verified Orbit system, or a friend. It re-arms only after you zoom out a fair way,
-      // so closing the sheet does not open it straight away.
+      if (modeRef.current === 'grid' || introOn) zoom.target = 0;
+      zoom.cur = reduce ? zoom.target : zoom.cur + (zoom.target - zoom.cur) * (1 - Math.exp(-dt / 130));
+      // Zooming all the way into your star opens the stats sheet. It re-arms only after you
+      // zoom out a fair way, so closing the sheet does not open it straight away.
       const statsReady =
         !stopRef.current &&
         !introOn &&
         modeRef.current !== 'grid' &&
         !searchOpenRef.current &&
         !customOpenRef.current &&
-        !adminOpenRef.current &&
         !statsOpenRef.current;
       if (statsReady) {
         if (zoom.cur < ZOOM_MAX - 0.75) statsArmedRef.current = true;
@@ -634,19 +552,12 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
           setSearchOpen(false);
           setCustomOpen(false);
           setStatsLeaving(false);
-          setStatsSys(manualFocus.sys);
           setStatsOpen(true);
         }
       } else if (zoomHintRef.current) {
         zoomHintRef.current = false;
         setZoomHint(false);
       }
-      // the camera's centre glides to the sun of the system you are visiting
-      const fp = systems[manualFocus.sys].pos;
-      const fk = reduce ? 1 : 1 - Math.exp(-dt / 420);
-      manualFocus.x += (fp[0] - manualFocus.x) * fk;
-      manualFocus.y += (fp[1] - manualFocus.y) * fk;
-      manualFocus.z += (fp[2] - manualFocus.z) * fk;
       const cam = camRef.current;
       // True while the camera or zoom is moving. Used to skip costly work mid-gesture.
       const moving =
@@ -675,23 +586,21 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
       const distance = D0 * Math.exp(-0.55 * zoom.cur);
       const destination = stopRef.current;
       const subject = destination === 'play' || destination === 'share' ? examples[destination] : null;
-      const system = destination === 'friends' ? 1 : 0;
       const shot = tourCamera(
-        destination, now, { ...manualFocus, yaw: cam.yaw, pitch: cam.pitch, distance, framing: 0 },
+        destination, now, { x: 0, y: 0, z: 0, yaw: cam.yaw, pitch: cam.pitch, distance, framing: 0 },
         reduce, w, h, vs,
         (lead) =>
           subject
             ? {
                 position: orbitPoint(
-                  flatOrbit(subject, set.orbits.flat),
+                  subject,
                   subject.theta0 + time * subject.omega * set.orbits.speed - lead * 1.3,
                   set.orbits.spread,
                   set.orbits.tilt,
-                  set.orbits.height,
                 ),
                 size: subject.size * set.orbits.planetSize,
               }
-            : { position: systems[system].pos, size: SUN * starLookFor(system).sun.size },
+            : { position: [0, 0, 0], size: SUN * set.sun.size },
       );
       const attention = shot?.attention;
       const highlighted = attention === 'play' || attention === 'share' ? examples[attention] : null;
@@ -700,24 +609,12 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
         shown = ready;
         setReadyStop(ready);
       }
-      const foc = shot ?? manualFocus;
+      const foc = shot ?? CENTRE;
       const { yaw, pitch } = shot ?? cam;
       const D = shot?.distance ?? distance;
       // The star is a real sphere: the stage turns it with the camera so every angle
       // shows a new face, with features that wrap round the limb.
       const spinTime = reduce || liteRef.current ? 0 : time;
-      // Far enough out, every system is in view. Switch to the default look around your star
-      // there, with a little gap between the two points so the view never flickers while zooming.
-      if (!shot && !introOn && modeRef.current !== 'grid') {
-        const next = galaxyRef.current ? D > 58 : D > 68;
-        if (next !== galaxyRef.current) {
-          galaxyRef.current = next;
-          setGalaxy(next);
-        }
-      } else if (galaxyRef.current) {
-        galaxyRef.current = false;
-        setGalaxy(false);
-      }
       const stageEl = scroller.parentElement;
       const skyZoom = shot ? Math.log(D0 / D) / 0.55 : zoom.cur;
       // Only touch the sky variables when they really move, so the page is not restyled every frame.
@@ -753,7 +650,7 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
             skyStarsEl?.style.setProperty('--pany', panyStr);
           }
         }
-        const off = manualFocus.sys !== 0 || Math.abs(zoom.target) > 0.05 || Math.abs(Math.sin(cam.ty / 2)) > 0.01 || Math.abs(cam.tp - PITCH0) > 0.02;
+        const off = Math.abs(zoom.target) > 0.05 || Math.abs(Math.sin(cam.ty / 2)) > 0.01 || Math.abs(cam.tp - PITCH0) > 0.02;
         const offStr = off ? '1' : '0';
         if (offStr !== lastOff) {
           lastOff = offStr;
@@ -805,41 +702,29 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
       const stack: { zc: number; z: number; els: (HTMLElement | null)[] }[] = [];
       starQueue.length = 0;
 
-      // Other systems only show up once you've pulled far back (or are flying to them); then
-      // your own planets thin out to stars and you're left with a small sun among others.
-      const reveal = smooth(clamp01((D - 38) / 30));
-      const collapse = clamp01((110 - D) / 50);
-      sysVis.length = systems.length;
-      for (let si = 0; si < systems.length; si++) {
-        const sy = systems[si];
-        const near = clamp01(1 - Math.hypot(foc.x - sy.pos[0], foc.y - sy.pos[1], foc.z - sy.pos[2]) / 55);
-        sysVis[si] = Math.max(reveal, near);
-      }
-
       // While the camera is moving, the cover depth blur stays off: changing blur filters on
       // many covers every frame is very costly and made zooming stutter.
-      orbits.forEach((o, i) => {
+      // Where the sun is on screen, so the CDs are lit from the right side.
+      const [sunX, sunY, sunZ] = view(-foc.x, -foc.y, -foc.z);
+      const sunDepth = D + sunZ;
+      const sunScale = F / Math.max(sunDepth, 0.9);
+      const sunSx = cx + sunX * sunScale;
+      const sunSy = cy - sunY * sunScale;
+      const ol = set.orbits;
+      orbits.forEach((o) => {
         const cover = coverRefs.current.get(o.id);
         const meta = metaRefs.current.get(o.id);
         if (!cover || !meta) return;
         const e = ease(clamp01((progress - o.delay) / 0.7));
-        const sysPos = systems[o.sys].pos;
-        const vis = lerp(sysVis[o.sys], 1, o === highlighted ? shot?.emphasis ?? 0 : 0);
-        if (vis < 0.01 || (introOn && !o.own)) {
-          setCss(cover, 'opacity', '0');
-          setCss(cover, 'pointerEvents', 'none');
-          setCss(meta, 'visibility', 'hidden');
-          return;
-        }
-
-        const ol = lookFor(o.sys).orbits;
-        const [px0, py0, pz0] = orbitPoint(flatOrbit(o, ol.flat), o.theta0 + time * o.omega * ol.speed, ol.spread, ol.tilt, ol.height);
-        const [vx, vy, vz] = view(px0 + sysPos[0] - foc.x, py0 + sysPos[1] - foc.y, pz0 + sysPos[2] - foc.z);
+        const [px0, py0, pz0] = orbitPoint(o, o.theta0 + time * o.omega * ol.speed, ol.spread, ol.tilt);
+        const [vx, vy, vz] = view(px0 - foc.x, py0 - foc.y, pz0 - foc.z);
         const zc = D + vz;
         const fz = F / Math.max(zc, 0.9);
         const ox = cx + vx * fz;
         const oy = cy - vy * fz;
-        const os = ((o.size * ol.planetSize) / BASE) * (fz / 80);
+        // The playing CD grows, so you can always spot it.
+        const size = lerp(o.size, Math.max(o.size, 116), waves.get(o.id) ?? 0);
+        const os = ((size * ol.planetSize) / BASE) * (fz / 80);
 
         // Far away a track is just a star; as it approaches it swells and turns into the cover.
         const m = smooth(clamp01((STAR_START - zc) / (STAR_START - STAR_END)));
@@ -847,15 +732,14 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
         const starA = 1 - smooth(clamp01((m - 0.15) / 0.6));
         const zs = os * (0.12 + 0.88 * m);
 
-        const gi = Math.max(o.gi, 0);
-        const gx = o.own ? grid.left + (gi % grid.cols) * grid.colPitch + grid.size / 2 : ox;
-        const gy = o.own ? grid.top + Math.floor(gi / grid.cols) * grid.rowPitch + grid.size / 2 : oy;
+        const gx = grid.left + (o.gi % grid.cols) * grid.colPitch + grid.size / 2;
+        const gy = grid.top + Math.floor(o.gi / grid.cols) * grid.rowPitch + grid.size / 2;
 
         let x = lerp(ox, gx, e);
         let y = lerp(oy, gy, e);
         let s = lerp(zs, gs, e);
         const air = 0.55 + 0.45 * clamp01(1 - (zc - D) / 18);
-        const baseOpacity = lerp(air, 1, e) * lerp(nearFade * m, 1, e) * vis * (o.own ? 1 : 1 - e);
+        const baseOpacity = lerp(air, 1, e) * lerp(nearFade * m, 1, e);
         const baseBlur = lerp((1 - o.depth) * 2.4 * set.motion.depthBlur * clamp01((zc - D + 2) / 8), 0, e);
         let opacity = baseOpacity;
         let blur = baseBlur;
@@ -870,14 +754,14 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
             opacity *= lerp(1, smooth(clamp01((zc - 2) / 4)), shot.framing);
           }
         }
-        let hideMeta = ((nearFade < 0.3 || m < 0.85) && e < 0.5) || vis < 0.7 || (!o.own && e > 0.02);
+        let hideMeta = (nearFade < 0.3 || m < 0.85) && e < 0.5;
         setCss(
           cover,
           'pointerEvents',
-          ((nearFade < 0.3 || m < 0.6) && e < 0.5) || vis < 0.6 || (!o.own && e > 0.02) ? 'none' : '',
+          (nearFade < 0.3 || m < 0.6) && e < 0.5 ? 'none' : '',
         );
 
-        if (introOn && o.own) {
+        if (introOn) {
           const i = o.gi;
           // Stacked in the middle, each cover landing a beat after the last, then released
           // from the top of the pile into its own spot in the floating layout.
@@ -899,10 +783,10 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
         }
         // Distant tracks are just small sparkles. They go on the orbit canvas, so they
         // never need DOM writes or their own page layers.
-        const showStar = !introOn && e < 0.02 ? starA * vis * collapse : 0;
+        const showStar = !introOn && e < 0.02 ? starA : 0;
         if (showStar > 0.001) starQueue.push(x, y, 5 + 12 * m, showStar);
 
-        // A cover that is fully faded out (faraway tracks at galaxy view) needs no
+        // A cover that is fully faded out (a faraway track) needs no
         // movement, blur or stacking work at all.
         if (baseOpacity < 0.004 && e < 0.02 && !shot) {
           setCss(cover, 'opacity', '0');
@@ -911,6 +795,23 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
           return;
         }
         const px = s * BASE;
+
+        // The CD's tilt: a slow drift while it floats, flat when you point at it and in the grid.
+        const disc = discRefs.current.get(o.id);
+        if (disc) {
+          const wantFace = facingRef.current === o.id ? 1 : 0;
+          const wasFace = facing.get(o.id) ?? 0;
+          const face = reduce ? wantFace : wasFace + (wantFace - wasFace) * (1 - Math.exp(-dt / 90));
+          facing.set(o.id, face);
+          const flown = introOn ? ease(clamp01((t - flyAt - (n - 1 - o.gi) * (INTRO.spread / n)) / INTRO.fly)) : 1;
+          const lean = (1 - e) * (1 - face) * flown * (o === highlighted ? 1 - (shot?.emphasis ?? 0) : 1);
+          const ph = seeded(o.id, 21) * Math.PI * 2;
+          const tiltY = lean * 40 * Math.sin(ph + time * 0.35);
+          const tiltX = lean * (16 + 14 * Math.sin(ph * 1.7 + time * 0.27));
+          const light = lightRefs.current.get(o.id);
+          if (light) setCss(light, 'transform', `rotate(${Math.round((Math.atan2(sunSy - oy, sunSx - ox) * 180) / Math.PI)}deg)`);
+          setCss(disc, 'transform', lean < 0.004 ? 'none' : `perspective(520px) rotateX(${tiltX.toFixed(1)}deg) rotateY(${tiltY.toFixed(1)}deg)`);
+        }
 
         setCss(cover, 'transform', `translate3d(${x - BASE / 2}px, ${y - BASE / 2}px, 0) rotate(${rot.toFixed(2)}deg) scale(${s})`);
         setCss(cover, 'opacity', opacity.toFixed(3));
@@ -932,111 +833,48 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
         stack.push({ zc, z: introZ, els: [cover, meta] });
       });
 
-      // Every system has a sun. The one you're visiting sits dead centre; the rest are small
-      // points of light you can click once you're far enough out.
-      systems.forEach((sy, si) => {
-        const el = sunRefs.current[si];
-        if (!el) return;
-        const [sx, sy2, sz] = view(sy.pos[0] - foc.x, sy.pos[1] - foc.y, sy.pos[2] - foc.z);
-        const zcs = D + sz;
-        const fs = F / Math.max(zcs, 0.9);
-        const focused = si === (destination ? system : manualFocus.sys);
-        // Far out, the suns shrink to small points so the whole galaxy stays readable.
-        const far = clamp01((D - 150) / 350);
-        const minScale = lerp(focused ? 0.34 : 0.3, 0.18, far);
-        const ssBase = Math.min(8, Math.max(minScale, fs / 80));
-        const ss = ssBase * starLookFor(si).sun.size;
-        const passing = clamp01((zcs - 0.3) / 0.9);
-        const hero = !highlighted && si === (attention === 'friends' ? 1 : 0);
-        const fade = shot ? lerp(1, smooth(clamp01((zcs - 2) / 4)), shot.framing) : 1;
-        const visible = sysVis[si] * passing * fade * (hero ? 1 : 1 - (shot?.emphasis ?? 0) * 0.68);
-        const globe = sunGlobes.current[si];
+      const sunEl = sunWrapRef.current;
+      if (sunEl) {
+        const ssBase = Math.min(8, Math.max(0.34, sunScale / 80));
+        const ss = ssBase * set.sun.size;
+        const passing = clamp01((sunDepth - 0.3) / 0.9);
+        const hero = !highlighted;
+        const fade = shot ? lerp(1, smooth(clamp01((sunDepth - 2) / 4)), shot.framing) : 1;
+        // The glow's dots keep about the same size on screen however far away the star is.
+        setCss(sunEl, '--dot', `${2 ** Math.ceil(Math.log2(4 / ss))}px`);
+        const visible = passing * fade * (hero ? 1 : 1 - (shot?.emphasis ?? 0) * 0.68);
         // Pass the on-screen size so the globe never has to read layout in the frame loop.
-        // Skip redrawing stars that are only tiny dots on screen (not the one in view),
-        // so zooming out to the galaxy does not redraw seven spheres every frame.
         // At rest the slow surface spin only needs every other frame. While the camera
         // moves, every frame draws so dragging and zooming stay perfectly smooth.
-        if (globe && visible > 0.02 && (focused ? ss * SUN >= 34 : ss * SUN >= 56) && (moving || (frameNo & 1) === 0)) {
-          globe.update(yaw, pitch, spinTime, SUN * ss, !moving);
+        const heard = heardRef.current;
+        const playedTo = heard ? getPlayTime() : 0;
+        if (set.sun.liquid) {
+          motion.coarse = liteRef.current;
+          motion.hear(dt, !heard ? null : heard.sound ? reader.at(heard.sound, playedTo) : reader.rough(heard.track.peaks, playedTo, heard.track.duration));
         }
-        // Halo rings are real 3D rings around the star, drawn into the sun's own small SVG.
-        // They turn with the star's surface spin, drift slowly, and follow the camera like
-        // the orbits do, so dragging the view changes where they sit.
-        const sunLook = starLookFor(si).sun;
-        const ringCanvas = sunRingRefs.current[si];
-        if (ringCanvas) {
-          if (sunLook.rings && visible > 0.02) {
-            if (ringCanvas.style.display !== 'block') ringCanvas.style.display = 'block';
-            // The drift is slow, so every second or third frame looks the same.
-            if (frameNo % (moving ? 3 : 2) === 0) {
-              let rg = sunRingCtx.current[si];
-              if (!rg && ringCanvas) {
-                rg = ringCanvas.getContext('2d');
-                sunRingCtx.current[si] = rg;
-              }
-              if (rg) {
-                rg.clearRect(0, 0, 200, 200);
-                const spinChurn = Math.min(2.5, Math.max(0.15, sunLook.churn));
-                const spinRad = spinTime * 0.08 * spinChurn;
-                const glowRgb = hexRgbStr(sunLook.glow);
-                rg.lineCap = 'round';
-                for (let ri = 0; ri < RING_SPECS.length; ri++) {
-                  const spec = RING_SPECS[ri];
-                  const rad = spec[0] * (1 + 0.035 * Math.sin(time * 0.9 + ri * 1.7));
-                  const turn = spinRad + (ri % 2 ? -1 : 1) * (0.1 + ri * 0.035) * time;
-                  const inc = spec[1] + Math.sin(time * (0.25 + ri * 0.06) + ri) * 0.1;
-                  const sinI = Math.sin(inc);
-                  const cosI = Math.cos(inc);
-                  const sinT = Math.sin(turn);
-                  const cosT = Math.cos(turn);
-                  rg.beginPath();
-                  for (let k = 0; k <= 28; k++) {
-                    const a = (k / 28) * Math.PI * 2;
-                    const x0 = rad * Math.cos(a);
-                    const z0 = rad * Math.sin(a);
-                    const z1 = z0 * cosI;
-                    const x2 = x0 * cosT + z1 * sinT;
-                    const z2 = -x0 * sinT + z1 * cosT;
-                    const y2 = z0 * sinI;
-                    const vx = x2 * cosY + z2 * sinY;
-                    const vz = -x2 * sinY + z2 * cosY;
-                    const vy = y2 * cosP + vz * sinP;
-                    if (k === 0) rg.moveTo(100 + vx * 50, 100 - vy * 50);
-                    else rg.lineTo(100 + vx * 50, 100 - vy * 50);
-                  }
-                  rg.closePath();
-                  rg.strokeStyle = `rgba(${glowRgb}, ${RING_ALPHA[ri]})`;
-                  rg.lineWidth = RING_WIDTH[ri];
-                  rg.stroke();
-                }
-              }
-            }
-          } else if (ringCanvas.style.display !== 'none') {
-            ringCanvas.style.display = 'none';
-          }
+        const lively = heard !== null && !liteRef.current;
+        if (sunGlobe.current && visible > 0.02 && ss * SUN >= 34 && (moving || lively || (frameNo & 1) === 0)) {
+          sunGlobe.current.update(yaw, pitch, spinTime, SUN * ss, !moving, motion);
         }
-        setCss(el, 'transform', `translate3d(${cx + sx * fs - SUN / 2}px, ${cy - sy2 * fs - SUN / 2}px, 0) scale(${ss.toFixed(3)})`);
-        setCss(el, '--vis', visible.toFixed(3));
+        setCss(sunEl, 'transform', `translate3d(${sunSx - SUN / 2}px, ${sunSy - SUN / 2}px, 0) scale(${ss.toFixed(3)})`);
+        setCss(sunEl, '--vis', visible.toFixed(3));
         // keep the name readable however small the sun gets
         // Snap the label scale and gap to small steps: changing them every tiny bit of zoom
         // makes the text re-rasterise and flicker on some screens.
-        setCss(el, '--inv', (Math.round(Math.min(4, 1 / ss) * 20) / 20).toFixed(2));
-        setCss(el, '--gap', String(Math.round(4 + 14 / ss)));
-        setCss(el, 'pointerEvents', visible < 0.4 ? 'none' : '');
-        const labelOn =
-          shot?.ready && destination
-            ? hero
-            : focused
-              ? (ssBase > 0.55 && ssBase < 1.7) || ssBase <= 0.4
-              : visible > 0.5 && far < 0.35;
-        setCss(el, '--lab', labelOn ? '1' : '0');
+        setCss(sunEl, '--inv', (Math.round(Math.min(4, 1 / ss) * 20) / 20).toFixed(2));
+        // The name moves down to make room when the metal swells.
+        const swell = set.sun.liquid ? (motion.grow - 1) * 165 : 0;
+        setCss(sunEl, '--gap', String(Math.round(4 + 14 / ss + swell)));
+        setCss(sunEl, 'pointerEvents', visible < 0.4 ? 'none' : '');
+        const labelOn = shot?.ready && destination ? hero : (ssBase > 0.55 && ssBase < 1.7) || ssBase <= 0.4;
         const labStr = labelOn ? '1' : '0';
-        if (el.dataset.lab !== labStr) el.dataset.lab = labStr;
-        stack.push({ zc: zcs, z: hero && shot?.ready ? 500 : 0, els: [el] });
-      });
+        setCss(sunEl, '--lab', labStr);
+        if (sunEl.dataset.lab !== labStr) sunEl.dataset.lab = labStr;
+        stack.push({ zc: sunDepth, z: hero && shot?.ready ? 500 : 0, els: [sunEl] });
+      }
 
-      // Faint orbit rings and distant track stars are painted on one canvas. This is much
-      // faster than updating a few dozen SVG paths on every frame.
+      // The trails behind the CDs, the playing song's waveform and distant track stars are
+      // painted on one canvas. This is much faster than updating SVG paths on every frame.
       const rings = ringsRef.current;
       if (rings) {
         const ringOp = introOn ? '0' : String(1 - progress);
@@ -1044,13 +882,29 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
           lastRingOpacity = ringOp;
           rings.style.opacity = ringOp;
         }
-        const camKey = `${w.toFixed(0)}x${h.toFixed(0)}|${yaw.toFixed(4)}|${pitch.toFixed(4)}|${D.toFixed(3)}|${foc.x.toFixed(2)},${foc.y.toFixed(2)},${foc.z.toFixed(2)}|${F.toFixed(2)}|${cx.toFixed(1)},${cy.toFixed(1)}|${collapse.toFixed(3)}|${set.orbits.spread.toFixed(3)},${set.orbits.tilt.toFixed(3)},${set.orbits.height.toFixed(3)},${set.orbits.flat.toFixed(3)}|${galaxyRef.current ? 1 : 0}|${orbits.length}`;
-        const holoOn = !introOn && progress < 0.02 && lookFor(0).orbits.holo && sysVis[0] * collapse > 0.015;
-        if (camKey !== ringCam || starQueue.length > 0 || holoOn) {
+        // Trails show at the usual distance and fade out when you zoom in close or pull far
+        // back. They are quiet at rest and brighten while you drag to look around.
+        const wantTrail = smooth(clamp01((D - 7) / 4)) * (1 - smooth(clamp01((D - 20) / 14))) * (cam.dragging ? 1 : 0.5);
+        trail = reduce ? wantTrail : trail + (wantTrail - trail) * (1 - Math.exp(-dt / (wantTrail > trail ? 260 : 600)));
+        if (introOn) trail = 0;
+        const trailOn = trail > 0.01;
+        const camKey = `${w.toFixed(0)}x${h.toFixed(0)}|${yaw.toFixed(4)}|${pitch.toFixed(4)}|${D.toFixed(3)}|${foc.x.toFixed(2)},${foc.y.toFixed(2)},${foc.z.toFixed(2)}|${F.toFixed(2)}|${cx.toFixed(1)},${cy.toFixed(1)}|${set.orbits.spread.toFixed(3)},${set.orbits.tilt.toFixed(3)}|${set.orbits.pathTint},${set.orbits.pathStyle},${set.orbits.pathOpacity},${set.orbits.pathWidth}|${ringOp === '0' ? 0 : 1}|${trailOn ? 1 : 0}|${orbits.length}`;
+        // With the liquid sun off, the song you are playing draws its orbit as a waveform.
+        let waving = false;
+        for (const o of orbits) {
+          const want = o.id === playingRef.current && !set.sun.liquid ? 1 : 0;
+          const was = waves.get(o.id) ?? 0;
+          if (was === want && !want) continue;
+          const grown = was + (want - was) * (reduce ? 1 : 1 - Math.exp(-dt / 350));
+          waves.set(o.id, !want && grown < 0.01 ? 0 : grown);
+          waving = true;
+        }
+        if (camKey !== ringCam || starQueue.length > 0 || (ringOp !== '0' && (waving || (trailOn && (frameNo & 1) === 0)))) {
           ringCam = camKey;
           const cw = Math.max(1, Math.round(w));
           const ch = Math.max(1, Math.round(h));
-          const rdpr = Math.min(2, window.devicePixelRatio || 1);
+          // Half size, then stretched, so the lines are made of the same big pixels as the sky.
+          const rdpr = 0.5;
           const bw = Math.round(cw * rdpr);
           const bh = Math.round(ch * rdpr);
           if (rings.width !== bw || rings.height !== bh) {
@@ -1061,60 +915,94 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
           if (g2) {
             g2.setTransform(rdpr, 0, 0, rdpr, 0, 0);
             g2.clearRect(0, 0, cw, ch);
+            g2.imageSmoothingEnabled = false;
             if (ringOp !== '0') {
-              g2.lineCap = 'round';
+              g2.lineCap = 'butt';
               g2.lineJoin = 'round';
-              for (let i = 0; i < orbits.length; i++) {
-                const o = orbits[i];
-                const a = sysVis[o.sys] * collapse;
-                if (a < 0.015) continue;
-                const ol = lookFor(o.sys).orbits;
-                const sp = systems[o.sys].pos;
-                const oo = flatOrbit(o, ol.flat);
-                const holo = o.own && holoOn;
-                const alpha = Math.min(1, Math.max(0, ol.pathOpacity)) * a * (holo ? 0.9 + 0.1 * Math.sin(time * 1.7) : 1);
-                g2.beginPath();
-                let pen = false;
-                for (let k = 0; k <= 36; k++) {
-                  const [qx, qy, qz] = orbitPoint(oo, (k / 36) * Math.PI * 2, ol.spread, ol.tilt, ol.height);
-                  const [rx, ry, rz] = view(qx + sp[0] - foc.x, qy + sp[1] - foc.y, qz + sp[2] - foc.z);
+              if (trailOn) {
+                g2.strokeStyle = ol.pathTint;
+                const dash = ol.pathStyle === 'dashed' ? [5, 9] : ol.pathStyle === 'dotted' ? [2, 8] : [];
+                const base = Math.min(1, Math.max(0, ol.pathOpacity) * 5) * trail;
+                for (const o of orbits) {
+                  // The playing song has its waveform instead.
+                  const own = base * (1 - (waves.get(o.id) ?? 0));
+                  if (own < 0.01) continue;
+                  const at = o.theta0 + time * o.omega * ol.speed;
+                  let lastX = NaN;
+                  let lastY = NaN;
+                  let run = 0;
+                  // From the CD backwards, each piece fainter and thinner than the one before.
+                  for (let k = 0; k <= TRAIL_STEPS; k++) {
+                    const back = k / TRAIL_STEPS;
+                    const [qx, qy, qz] = orbitPoint(o, at - back * TRAIL_ARC, ol.spread, ol.tilt);
+                    const [rx, ry, rz] = view(qx - foc.x, qy - foc.y, qz - foc.z);
+                    const zr = D + rz;
+                    if (zr < 1) {
+                      lastX = NaN;
+                      continue;
+                    }
+                    const fr = F / zr;
+                    const bx = cx + rx * fr;
+                    const by = cy - ry * fr;
+                    if (!Number.isNaN(lastX)) {
+                      g2.setLineDash(dash);
+                      g2.lineDashOffset = run;
+                      g2.globalAlpha = own * (1 - back) ** 2;
+                      g2.lineWidth = Math.max(2, ol.pathWidth * 4 * (1 - back) * Math.min(1.4, fr / 80));
+                      g2.beginPath();
+                      g2.moveTo(lastX, lastY);
+                      g2.lineTo(bx, by);
+                      g2.stroke();
+                      run += Math.hypot(bx - lastX, by - lastY);
+                    }
+                    lastX = bx;
+                    lastY = by;
+                  }
+                }
+                g2.setLineDash([]);
+                g2.lineDashOffset = 0;
+              }
+              // The CD is the needle: what has played trails behind it, lit up, and the rest waits ahead.
+              for (const o of orbits) {
+                const grown = waves.get(o.id) ?? 0;
+                if (grown < 0.015) continue;
+                const length = o.track.duration || 1;
+                const heard = clamp01(getPlayTime() / length);
+                const at = o.theta0 + time * o.omega * ol.speed;
+                const bars = Math.round(o.R * ol.spread * 30);
+                const lit = set.sun.glow;
+                let lastX = NaN;
+                let lastY = NaN;
+                for (let k = -1; k < bars; k++) {
+                  const f = (k + 0.5) / bars;
+                  const [qx, qy, qz] = orbitPoint(o, at + (f - heard) * Math.PI * 2, ol.spread, ol.tilt);
+                  const [rx, ry, rz] = view(qx - foc.x, qy - foc.y, qz - foc.z);
                   const zr = D + rz;
                   if (zr < 1) {
-                    pen = false;
+                    lastX = NaN;
                     continue;
                   }
                   const fr = F / zr;
-                  if (pen) g2.lineTo(cx + rx * fr, cy - ry * fr);
-                  else {
-                    g2.moveTo(cx + rx * fr, cy - ry * fr);
-                    pen = true;
+                  const bx = cx + rx * fr;
+                  const by = cy - ry * fr;
+                  const gap = Math.hypot(bx - lastX, by - lastY);
+                  // Bars cross the orbit line. Where the orbit turns away from you they bunch up, so they thin out there.
+                  if (k >= 0 && gap > 0.5) {
+                    const tall = 0.24 * peakAt(o.track.peaks, f) * grown * fr;
+                    const ux = (-(by - lastY) / gap) * tall;
+                    const uy = ((bx - lastX) / gap) * tall;
+                    g2.strokeStyle = f <= heard ? lit : ol.pathTint;
+                    g2.globalAlpha = Math.min(1, (f <= heard ? 1 : 0.34) * grown * clamp01(gap / 7));
+                    g2.lineWidth = Math.min(6, Math.max(2, gap * 0.42));
+                    g2.beginPath();
+                    g2.moveTo(bx - ux, by - uy);
+                    g2.lineTo(bx + ux, by + uy);
+                    g2.stroke();
                   }
+                  lastX = bx;
+                  lastY = by;
                 }
-                g2.strokeStyle = holo ? holoColor(time) : ol.pathTint;
-                if (holo) {
-                  g2.setLineDash([2.5, 11]);
-                  g2.lineDashOffset = -((time * 27) / 2.2) % 27;
-                } else if (ol.pathStyle === 'dashed') {
-                  g2.setLineDash([5, 9]);
-                  g2.lineDashOffset = 0;
-                } else if (ol.pathStyle === 'dotted') {
-                  g2.setLineDash([0.5, 8]);
-                  g2.lineDashOffset = 0;
-                } else {
-                  g2.setLineDash([]);
-                  g2.lineDashOffset = 0;
-                }
-                if (ol.pathGlow) {
-                  // A wider, softer stroke gives the glow without slow shadow blur.
-                  g2.globalAlpha = Math.max(0, Math.min(1, alpha * 0.3));
-                  g2.lineWidth = Math.max(0.5, ol.pathWidth) + 3;
-                  g2.stroke();
-                }
-                g2.globalAlpha = Math.max(0, Math.min(1, alpha));
-                g2.lineWidth = Math.max(0.5, ol.pathWidth);
-                g2.stroke();
               }
-              g2.setLineDash([]);
               g2.globalAlpha = 1;
             }
             if (starQueue.length) {
@@ -1157,7 +1045,7 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
       resizeObserver.disconnect();
       window.removeEventListener('pointermove', onMove);
     };
-  }, [orbits, examples]);
+  }, [orbits, examples, getPlayTime]);
 
   // Keyboard: Cmd/Ctrl+K opens search, Escape closes search first, then the panel, then the grid.
   useEffect(() => {
@@ -1211,31 +1099,6 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
     onOpenTrack(trackId);
   };
 
-  // Opens the stats sheet for any system directly, without zooming in.
-  const openStatsFor = (si: number) => {
-    statsArmedRef.current = false;
-    zoomHintRef.current = false;
-    setZoomHint(false);
-    setSearchOpen(false);
-    setCustomOpen(false);
-    setStatsLeaving(false);
-    setStatsSys(si);
-    setStatsOpen(true);
-  };
-
-  // Whose stats the sheet shows: null for your own library, else Orbit's picks or a friend's tracks.
-  const statsSubject = useMemo(() => {
-    const sys = systems[statsSys];
-    if (!sys || sys.own) return null;
-    return {
-      kind: sys.showcase ? ('orbit' as const) : ('friend' as const),
-      name: sys.name,
-      verified: sys.verified,
-      tracks: sys.tracks,
-      openable: sys.showcase,
-    };
-  }, [systems, statsSys]);
-
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return tracks.slice(0, 6);
@@ -1251,29 +1114,13 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
 
   const isGrid = mode === 'grid';
 
-  const flyTo = (si: number) => {
-    const foc = focusRef.current;
-    foc.sys = si;
-    foc.flyUntil = performance.now() + 1800;
-    zoomRef.current.target = 0;
-    setFocusId(systemsRef.current[si].id);
-  };
-
-  // Click a sun: another system flies you over to it; your own opens Add (once you're close enough).
-  const onSun = (si: number) => {
-    if (si !== focusRef.current.sys) {
-      flyTo(si);
-      return;
-    }
-    if (zoomRef.current.cur < -1.2) {
-      zoomRef.current.target = 0;
-      return;
-    }
-    if (systemsRef.current[si].own) onAddTrack();
+  // Your sun adds a track, once you're close enough. From far out it brings you back first.
+  const onSun = () => {
+    if (zoomRef.current.cur < -1.2) zoomRef.current.target = 0;
+    else onAddTrack();
   };
 
   const recenter = () => {
-    if (focusRef.current.sys !== 0) flyTo(0);
     zoomRef.current.target = 0;
     const cam = camRef.current;
     cam.vy = cam.vp = 0;
@@ -1364,11 +1211,10 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
         drag.y = e.clientY;
         drag.at = performance.now();
         // dragging right swings the view right: the camera goes round the other way
-        const sense = customRef.current.motion.sensitivity;
-        cam.ty -= dx * 0.0065 * sense;
-        cam.tp += dy * 0.0055 * sense;
-        cam.vy = lerp(cam.vy, (-dx * 0.0065 * sense) / dtm, 0.5);
-        cam.vp = lerp(cam.vp, (dy * 0.0055 * sense) / dtm, 0.5);
+        cam.ty -= dx * 0.0065;
+        cam.tp += dy * 0.0055;
+        cam.vy = lerp(cam.vy, (-dx * 0.0065) / dtm, 0.5);
+        cam.vp = lerp(cam.vp, (dy * 0.0055) / dtm, 0.5);
       }
     };
     const onUp = (e: PointerEvent) => {
@@ -1435,22 +1281,12 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
   const featured = stop === 'play' || stop === 'share' ? examples[stop] : null;
   const hasDock = !!currentId && tracks.some((t) => t.id === currentId);
   const lookIsDefault = isDefaultCustomization(look);
-  // Your star keeps your look at every zoom level. Everything else (sky, orbits, labels)
-  // uses the default look when you pull back to see the whole galaxy. While you visit a
-  // friend, the sky follows their system.
-  const sceneLook = galaxy ? DEFAULT_CUSTOMIZATION : look;
-  const skyIndex = touring && stop === 'friends' ? 1 : Math.max(0, systems.findIndex((s) => s.id === focusId));
-  const skySystem = systems[skyIndex] ?? systems[0];
-  const skyKey = galaxy ? 'galaxy' : skySystem.own ? 'me' : skySystem.id;
-  const skyLook = galaxy ? DEFAULT_CUSTOMIZATION : skySystem.own ? look : skySystem.look ?? look;
-  const stageVars = stageCssVars(skyLook) as React.CSSProperties;
-
   return (
     <div
       ref={stageRef}
       inert={arriving}
-      style={stageVars}
-      data-sky={skyKey}
+      style={stageCssVars(look) as React.CSSProperties}
+      data-sky="me"
       className={cn('stage', arriving && 'is-arriving', touring && 'is-touring', isGrid && 'is-grid', introPhase !== 'done' && 'is-intro', introPhase === 'play' && 'is-intro-play', lite && 'is-lite')}
       onPointerDown={() => {
         if (introPhase === 'play') skipRef.current = true;
@@ -1460,179 +1296,90 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
         if (!isGrid && !searchOpen) e.preventDefault();
       }}
     >
-      <div className="stage-sky" key={skyKey}>
-        <SpaceBackdrop sky={skyLook.sky} parallax={skyLook.motion.parallax} lite={lite} />
+      <div className="stage-sky">
+        <SpaceBackdrop sky={look.sky} parallax={look.motion.parallax} lite={lite} />
       </div>
       {introPhase !== 'done' && <ShuffleWord leaving={introPhase === 'fly'} />}
 
       <div className="stage-scroll" ref={scrollRef} inert={touring}>
         <div className="stage-canvas" ref={canvasRef}>
           <canvas className="stage-rings" ref={ringsRef} aria-hidden="true" />
-          {systems.map((sys, si) => {
-            const focused = focusId === sys.id;
-            const label = sys.own ? data.user.name : sys.name;
-            const sl = sys.own ? look : sys.look ?? look;
-            const labelLook = sys.own ? sceneLook : sl;
-            return (
-              <div
-                key={sys.id}
-                className="stage-sun-wrap"
-                data-labels={labelLook.orbits.labels ? '1' : '0'}
-                ref={(el) => {
-                  sunRefs.current[si] = el;
-                }}
-                inert={isGrid}
-              >
-                <canvas
-                  className="stage-sun-rings"
-                  width={200}
-                  height={200}
-                  aria-hidden="true"
-                  ref={(el) => {
-                    sunRingRefs.current[si] = el;
-                    sunRingCtx.current[si] = null;
-                  }}
-                />
-                <button
-                  type="button"
-                  className={cn('stage-sun', !sys.own && 'is-friend')}
-                  style={sunCssVars(sl.sun) as React.CSSProperties}
-                  data-rays={sl.sun.rays ? '1' : '0'}
-                  data-rings={sl.sun.rings ? '1' : '0'}
-                  data-eclipse={sl.sun.eclipse ? '1' : '0'}
-                  data-churn={sl.sun.churn > 0 ? '1' : '0'}
-                  data-pulse={sl.sun.pulse > 0 ? '1' : '0'}
-                  data-flare={sl.sun.flare ? '1' : '0'}
-                  data-beams={sl.sun.beams ? '1' : '0'}
-                  onClick={() => onSun(si)}
-                  aria-label={
-                    sys.own
-                      ? focused
-                        ? 'Add track'
-                        : 'Back to your orbit'
-                      : sys.showcase
-                        ? 'Visit Orbit (verified)'
-                        : `Visit ${sys.name}'s orbit`
-                  }
-                >
-                  <SunSphere sun={sl.sun} registry={sunGlobes} index={si} />
-                  <span className="stage-sun-beams" aria-hidden="true">
-                    <i />
-                  </span>
-                  <span className="stage-sun-flare" aria-hidden="true">
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                  <span className="stage-sun-rays" aria-hidden="true" />
-                  {sys.own && sceneLook.sky.solarWind > 0 ? (
-                    <span
-                      className="stage-sun-wind"
-                      style={{ opacity: Math.min(1, Math.max(0, sceneLook.sky.solarWind)) } as React.CSSProperties}
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                  {sys.own && <Plus size={44} strokeWidth={1.5} />}
-                </button>
-                {sl.sun.moon && (
-                  <span className="stage-sun-moon" aria-hidden="true">
-                    <i>
-                      <svg viewBox="0 0 16 16">
-                        <ellipse className="stage-moon-crater" cx="5.4" cy="5.2" rx="2.2" ry="1.9" />
-                        <ellipse className="stage-moon-crater" cx="10.6" cy="8.4" rx="1.6" ry="1.4" />
-                        <ellipse className="stage-moon-crater" cx="6.4" cy="11.2" rx="1.15" ry="0.95" />
-                        <ellipse className="stage-moon-crater" cx="11.6" cy="4.4" rx="0.85" ry="0.72" />
-                        <ellipse className="stage-moon-rim" cx="6.6" cy="6.4" rx="1.3" ry="1.0" />
-                        <ellipse className="stage-moon-rim" cx="11.6" cy="9.3" rx="0.9" ry="0.7" />
-                      </svg>
-                    </i>
-                  </span>
-                )}
-                {sl.sun.companion && (
-                  <span className="stage-sun-companion" style={sunCssVars(sl.sun) as React.CSSProperties} aria-hidden="true" />
-                )}
-                <button
-                  type="button"
-                  className="stage-sun-label"
-                  aria-label={
-                    sys.own ? 'Open your profile' : sys.showcase ? 'Open Orbit stats' : `View ${sys.name}’s profile`
-                  }
-                  title={
-                    sys.own ? 'Open your profile' : sys.showcase ? 'Open Orbit stats' : `View ${sys.name}’s profile`
-                  }
-                  onClick={() => {
-                    if (sys.own) onEditProfile();
-                    else if (sys.showcase) openStatsFor(si);
-                    else setFriendProfile(sys.id);
-                  }}
-                >
-                  {sys.own ? (
-                    <ProfileAvatar
-                      name={data.user.name}
-                      avatar={data.user.avatar}
-                      flair={data.user.flair}
-                      fx={data.user.fx}
-                      size="xs"
-                      className="stage-sun-avatar"
-                    />
-                  ) : sys.showcase ? (
-                    <span className="stage-sun-avatar avatar xs stage-orbit-avatar" aria-hidden="true">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src="/orbit-mark.png" alt="" draggable={false} />
-                    </span>
-                  ) : sys.flair || sys.fx ? (
-                    <ProfileAvatar name={sys.name} flair={sys.flair} fx={sys.fx} size="xs" className="stage-sun-avatar" />
-                  ) : (
-                    <span className="stage-sun-avatar avatar xs" aria-hidden="true">
-                      {initials(sys.name)}
-                    </span>
-                  )}
-                  {label}
-                  {sys.verified ? <BadgeCheck size={14} className="stage-verified" aria-label="Verified" /> : null}
-                </button>
-              </div>
-            );
-          })}
+          <div className="stage-sun-wrap" ref={sunWrapRef} inert={isGrid}>
+            <button
+              type="button"
+              className="stage-sun"
+              style={sunCssVars(look.sun) as React.CSSProperties}
+              data-churn={look.sun.churn > 0 ? '1' : '0'}
+              data-pulse={look.sun.pulse > 0 ? '1' : '0'}
+              data-listening={listening || undefined}
+              onClick={onSun}
+              aria-label="Add track"
+            >
+              <SunSphere sun={look.sun} globeRef={sunGlobe} />
+              <Plus size={44} strokeWidth={1.5} />
+            </button>
+            <button
+              type="button"
+              className="stage-sun-label"
+              aria-label="Open your profile"
+              title="Open your profile"
+              onClick={onEditProfile}
+            >
+              <ProfileAvatar name={data.user.name} avatar={data.user.avatar} size="xs" className="stage-sun-avatar" />
+              {data.user.name}
+            </button>
+          </div>
           {orbits.map((o) => {
             const track = o.track;
-            // A cover plays: your own track while it plays, or a friend's track that they
-            // are listening to right now. Both get the same playing animation.
-            const sl = o.own ? sceneLook : systems[o.sys]?.look ?? look;
-            const mine = o.mine;
-            const friendNowId = o.own ? null : systems[o.sys]?.nowPlayingId ?? null;
-            const live = (currentId === track.id && isPlaying) || track.id === friendNowId;
-            const liveColor = mine ? '#4d82ff' : systems[o.sys]?.look?.sun.glow ?? sl.sun.glow;
+            const live = currentId === track.id && isPlaying;
             // Combined star rating, shown under each cover in the square (grid) view.
-            const rate = mine ? combinedRating(track) : null;
+            const rate = combinedRating(track);
             return (
               <div key={o.id}>
                 <div
                   className={cn('stage-item', live && 'is-live')}
-                  data-shape={sl.orbits.shape}
-                  data-halo={sl.orbits.halo ? '1' : '0'}
+                  data-shape={look.orbits.shape}
+                  data-halo={look.orbits.halo ? '1' : '0'}
                   ref={(el) => {
                     if (el) coverRefs.current.set(o.id, el);
                     else coverRefs.current.delete(o.id);
                   }}
-                  style={{ zIndex: Math.round(o.depth * 10), '--halo-color': sl.sun.glow, '--live-color': liveColor } as React.CSSProperties}
+                  onPointerEnter={() => {
+                    facingRef.current = o.id;
+                  }}
+                  onPointerLeave={() => {
+                    if (facingRef.current === o.id) facingRef.current = null;
+                  }}
+                  onFocus={(e) => {
+                    if (e.target.matches(':focus-visible')) facingRef.current = o.id;
+                  }}
+                  onBlur={() => {
+                    if (facingRef.current === o.id) facingRef.current = null;
+                  }}
+                  style={{ zIndex: Math.round(o.depth * 10), '--halo-color': look.sun.glow } as React.CSSProperties}
                 >
                   <button
                     type="button"
                     className="stage-cover"
-                    onClick={() => (mine ? onOpenTrack(track.id) : onPlayTrack(track.id, o.queue))}
-                    aria-label={`${mine ? 'Open' : live ? 'Pause' : 'Play'} ${track.title}`}
+                    ref={(el) => {
+                      if (el) discRefs.current.set(o.id, el);
+                      else discRefs.current.delete(o.id);
+                    }}
+                    onClick={() => onOpenTrack(track.id)}
+                    aria-label={`Open ${track.title}`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={track.artwork} alt="" draggable={false} decoding="async" />
+                    <CdArt src={track.artwork} />
+                    <span
+                      className="cd-light"
+                      aria-hidden="true"
+                      ref={(el) => {
+                        if (el) lightRefs.current.set(o.id, el);
+                        else lightRefs.current.delete(o.id);
+                      }}
+                    />
                   </button>
-                  {track.flair ? <span className="cover-flair" data-flair={track.flair} aria-hidden="true" /> : null}
-                  {mine && sl.orbits.cometDust ? (
-                    <span className="stage-dust" aria-hidden="true">
-                      <i />
-                      <i />
-                      <i />
-                    </span>
-                  ) : null}
                   {live && (
                     <span className="stage-live" aria-hidden="true">
                       <span className="stage-live-ring" />
@@ -1646,22 +1393,18 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
                       </span>
                     </span>
                   )}
-                  {mine && (
-                    <button
-                      type="button"
-                      className="stage-play"
-                      tabIndex={isGrid ? 0 : -1}
-                      onClick={() => onPlayTrack(track.id, queueIds)}
-                      aria-label={`${live ? 'Pause' : 'Play'} ${track.title}`}
-                    >
-                      {live ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="stage-play"
+                    tabIndex={isGrid ? 0 : -1}
+                    onClick={() => onPlayTrack(track.id, queueIds)}
+                    aria-label={`${live ? 'Pause' : 'Play'} ${track.title}`}
+                  >
+                    {live ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
+                  </button>
                 </div>
                 <div
                   className={cn('stage-meta', o === featured && stop === readyStop && 'tour-featured', live && 'is-live')}
-                  style={{ '--live-color': liveColor } as React.CSSProperties}
-                  data-labels={sl.orbits.labels ? '1' : '0'}
                   ref={(el) => {
                     if (el) metaRefs.current.set(o.id, el);
                     else metaRefs.current.delete(o.id);
@@ -1674,18 +1417,18 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
                   )}
                   <strong>{track.title}</strong>
                   <span>
-                    {mine && (track.pinned || (track.projectId && pinnedProjectIds.has(track.projectId))) ? (
+                    {(track.pinned || (track.projectId && pinnedProjectIds.has(track.projectId))) ? (
                       <Pin size={11} fill="currentColor" className="stage-meta-pin" aria-hidden="true" />
                     ) : null}
-                    {mine ? (track.projectId ? projectNames.get(track.projectId) ?? 'Single' : 'Single') : o.sysName}
+                    {track.projectId ? projectNames.get(track.projectId) ?? 'Single' : 'Single'}
                   </span>
-                  {isGrid && rate && rate.count > 0 ? (
+                  {isGrid && rate.count > 0 ? (
                     <RatingBadge avg={rate.avg} count={rate.count} size={11} className="stage-meta-rating" />
                   ) : null}
                   {live && (
                     <span className="stage-live-now">
                       <i aria-hidden="true" />
-                      {mine ? 'Playing now' : `${o.sysName.split(' ')[0]} is listening`}
+                      Playing now
                     </span>
                   )}
                 </div>
@@ -1699,7 +1442,7 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
       <SpaceGrainOverlay />
 
       <header className="stage-top" inert={touring}>
-        <Logo light label="Orbit profile" popoverTarget="stage-profile" />
+        <Logo label="Orbit profile" popoverTarget="stage-profile" />
         <div id="stage-profile" popover="auto" className="stage-profile">
           <button
             type="button"
@@ -1714,8 +1457,6 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
             <ProfileAvatar
               name={data.user.name}
               avatar={data.user.avatar}
-              flair={data.user.flair}
-              fx={data.user.fx}
               size="sm"
             />
             <span className="stage-profile-id-copy">
@@ -1739,6 +1480,7 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
           <button type="button" onClick={onLogOut}>Log out</button>
         </div>
         <div className="stage-tools">
+          <button type="button" className="glass stage-social" onClick={onOpenSocial}>Social</button>
           {isGrid && (
             <button
               type="button"
@@ -1750,8 +1492,6 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
               <ProfileAvatar
                 name={data.user.name}
                 avatar={data.user.avatar}
-                flair={data.user.flair}
-                fx={data.user.fx}
                 size="sm"
               />
             </button>
@@ -1761,9 +1501,6 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
             className={cn('glass glass-round stage-customize', customOpen && 'is-active', !lookIsDefault && 'has-dot')}
             onClick={() => {
               if (isGrid) setMode('orbit');
-              // Customizing is for your own system, so come home if you are visiting a friend
-              // or looking at the whole galaxy from far away.
-              if (focusRef.current.sys !== 0 || galaxyRef.current) recenter();
               setCustomOpen((v) => !v);
             }}
             aria-label="Customize your system"
@@ -1771,15 +1508,6 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
             title="Customize"
           >
             <SlidersHorizontal size={17} />
-          </button>
-          <button
-            type="button"
-            className={cn('glass glass-round stage-admin', adminOpen && 'is-active')}
-            onClick={() => setAdminOpen(true)}
-            aria-label="Open admin menu"
-            title="Admin goodies"
-          >
-            <AdminIcon size={18} />
           </button>
           <button type="button" className="glass glass-round" onClick={() => setSearchOpen(true)} aria-label="Search tracks" title="Search">
             <Search size={17} />
@@ -1796,41 +1524,6 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
           </button>
         </div>
       </header>
-
-      {focusId !== 'me' &&
-        (() => {
-          const visiting = systems.find((x) => x.id === focusId);
-          const nowTrack = visiting?.nowPlayingId
-            ? visiting.tracks.find((t) => t.id === visiting.nowPlayingId) ?? null
-            : null;
-          return (
-            <div className="stage-where glass" role="status">
-              <span>
-                {visiting?.showcase ? visiting.name : `${visiting?.name ?? ''}\u2019s orbit`}
-                {visiting?.verified ? <BadgeCheck size={14} className="stage-verified" aria-label="Verified" /> : null}
-              </span>
-              {nowTrack && (
-                <span className="stage-where-now">
-                  <span className="stage-where-eq" aria-hidden="true">
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                  Listening to <strong>{nowTrack.title}</strong>
-                </span>
-              )}
-              {visiting && !visiting.own && !visiting.showcase ? (
-                <button type="button" onClick={() => setGiftFriend(visiting.id)}>
-                  Send gift
-                </button>
-              ) : null}
-              <button type="button" onClick={recenter}>
-                Back to my orbit
-              </button>
-            </div>
-          );
-        })()}
 
       <div className="stage-zoom" inert={touring}>
         <button type="button" className="glass glass-round stage-recenter" onClick={recenter} aria-label="Back to centre" title="Back to centre">
@@ -1865,67 +1558,13 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
         />
       )}
 
-      {adminOpen && (
-        <AdminPanel
-          onAction={onAdmin}
-          onReset={() => {
-            setAdminOpen(false);
-            onResetDemo();
-          }}
-          onClose={() => setAdminOpen(false)}
-        />
-      )}
-
       {customOpen && custom && (
         <CustomizePanel
           value={custom}
-          data={data}
           onChange={setCustom}
           onClose={() => setCustomOpen(false)}
-          onBuyUnlock={onBuyUnlock}
-          onBuyStar={onBuyStar}
         />
       )}
-
-      {friendProfile &&
-        (() => {
-          const fr = systems.find((s) => s.id === friendProfile);
-          const f = FRIENDS.find((x) => x.id === friendProfile);
-          if (!fr || !f || fr.own || fr.showcase) return null;
-          return (
-            <FriendProfileModal
-              name={fr.name}
-              handle={f.handle}
-              flair={fr.flair}
-              fx={fr.fx}
-              tracks={fr.tracks}
-              onClose={() => setFriendProfile(null)}
-              onGift={() => {
-                setFriendProfile(null);
-                setGiftFriend(fr.id);
-              }}
-            />
-          );
-        })()}
-
-      {giftFriend &&
-        (() => {
-          const fr = systems.find((s) => s.id === giftFriend);
-          if (!fr) return null;
-          return (
-            <GiftModal
-              friend={{ id: fr.id, name: fr.name }}
-              stats={libraryStats(data)}
-              currentFlair={fr.flair}
-              currentFx={fr.fx}
-              onClose={() => setGiftFriend(null)}
-              onSend={(gift) => {
-                onGift(fr.id, gift);
-                setGiftFriend(null);
-              }}
-            />
-          );
-        })()}
 
       {searchOpen && (
         <div className="stage-search-layer" onMouseDown={closeSearch}>
@@ -1970,7 +1609,6 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
       {statsOpen && (
         <StageStats
           data={data}
-          subject={statsSubject}
           currentId={currentId}
           isPlaying={isPlaying}
           leaving={statsLeaving}
@@ -1982,11 +1620,7 @@ export const StageView = memo(function StageView({ data, arriving, touring, onTo
 
       {zoomHint && !statsOpen && (
         <div className={cn('stage-zoom-hint glass', hasDock && 'has-dock')} role="status">
-          <ZoomIn size={15} />{' '}
-          {(() => {
-            const hs = systems.find((s) => s.id === focusId);
-            return hs && !hs.own ? `Keep zooming to open ${hs.name}’s stats` : 'Keep zooming to open your music stats';
-          })()}
+          <ZoomIn size={15} /> Keep zooming to open your music stats
         </div>
       )}
     </div>

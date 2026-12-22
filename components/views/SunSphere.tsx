@@ -1,26 +1,29 @@
 'use client';
 
-import { memo, useEffect, useRef, type RefObject } from 'react';
+import { memo, useEffect, useRef, useState, type RefObject } from 'react';
 import type { SunSettings } from '@/lib/customize';
+import { createLiquidSun } from '@/lib/liquidSun';
 import { createSunGlobe, type SunGlobe } from '@/lib/sunGlobe';
 
 type Props = {
   sun: SunSettings;
-  index: number;
-  registry: RefObject<Array<SunGlobe | null>>;
+  globeRef: RefObject<SunGlobe | null>;
 };
 
 /**
- * The star's face: a WebGL sphere that the stage turns as the camera moves.
- * The heavy setup (WebGL program, surface texture) waits until the star is first shown,
- * so the first screen does not build the faces of the six hidden stars. It is only rebuilt
- * when something that changes the painted surface changes, not for rays, size or pulse.
+ * The star's face: liquid metal, or the plain burning ball when that is switched off or this
+ * device can't draw it. The stage turns it as the camera moves.
+ * The heavy setup (WebGL program, surface texture) waits until the star is first shown. It is only rebuilt
+ * when something that changes the painted surface changes, not for size or pulse.
  */
-export const SunSphere = memo(function SunSphere({ sun, index, registry }: Props) {
+export const SunSphere = memo(function SunSphere({ sun, globeRef }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sunRef = useRef(sun);
   sunRef.current = sun;
-  const { core, mid, edge, glow, landColor, waterColor, land, water, clouds, storm, craters, churn } = sun;
+  const [cannot, setCannot] = useState(false);
+  const { core, mid, edge, glow, churn, glowStrength } = sun;
+  const liquid = sun.liquid && !cannot;
+  const shine = liquid ? glowStrength : 0; // the plain ball's glow is drawn by the page instead
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -29,16 +32,19 @@ export const SunSphere = memo(function SunSphere({ sun, index, registry }: Props
     let disposed = false;
     let failed = false;
     const proxy: SunGlobe = {
-      update(yaw, pitch, spin, cssSize) {
+      update(...args) {
         if (disposed || failed) return;
         if (!globe) {
-          globe = createSunGlobe(canvas, sunRef.current);
+          globe = liquid
+            ? createLiquidSun(canvas, sunRef.current, () => setCannot(true))
+            : createSunGlobe(canvas, sunRef.current);
           if (!globe) {
             failed = true;
+            if (liquid) setCannot(true);
             return;
           }
         }
-        globe.update(yaw, pitch, spin, cssSize);
+        globe.update(...args);
       },
       dispose() {
         disposed = true;
@@ -46,23 +52,19 @@ export const SunSphere = memo(function SunSphere({ sun, index, registry }: Props
         globe = null;
       },
     };
-    registry.current[index] = proxy;
-    // Stars that start hidden (every star except yours) get their face built one at a
-    // time a little later, so pulling back to the galaxy view does not freeze.
-    let warm = 0;
-    if (index > 0) {
-      warm = window.setTimeout(() => {
-        if (!disposed && !document.hidden) proxy.update(0, 0.6, 0, 28);
-      }, 1100 + (index - 1) * 520);
-    }
+    globeRef.current = proxy;
     return () => {
-      window.clearTimeout(warm);
-      if (registry.current[index] === proxy) registry.current[index] = null;
+      if (globeRef.current === proxy) globeRef.current = null;
       proxy.dispose();
     };
     // The ref above always holds the latest sun; only surface changes need a rebuild.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [core, mid, edge, glow, landColor, waterColor, land, water, clouds, storm, craters, churn, index, registry]);
+  }, [core, mid, edge, glow, churn, shine, liquid, globeRef]);
 
-  return <canvas ref={canvasRef} className="stage-sun-sphere" aria-hidden="true" />;
+  // Each kind needs its own canvas, because a canvas can't change how it is drawn on.
+  return liquid ? (
+    <canvas key="liquid" ref={canvasRef} className="stage-sun-liquid" aria-hidden="true" />
+  ) : (
+    <canvas key="ball" ref={canvasRef} className="stage-sun-sphere" aria-hidden="true" />
+  );
 });

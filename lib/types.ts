@@ -17,8 +17,6 @@ export type Track = {
   artist: string;
   projectId: string | null;
   folderId: string | null;
-  /** Album disc number inside a project. Missing means Disc 1. */
-  discNumber?: number;
   artwork: string;
   audioUrl: string;
   /** The name of the audio file that was imported, so the file can be found again. */
@@ -41,8 +39,6 @@ export type Track = {
   ratingsCount?: number;
   /** How many listener ratings were 5 stars. Missing in old libraries; treat as 0. */
   ratingsFive?: number;
-  /** Cover flair for this song, or missing for none. See lib/flair.ts. */
-  flair?: string;
   /** Pinned tracks stay at the top of lists. */
   pinned?: boolean;
   bpm: number | null;
@@ -61,12 +57,8 @@ export type Project = {
   artwork: string;
   folderId: string | null;
   trackIds: string[];
-  /** How many discs the album has. Missing means 1. */
-  discs?: number;
   tags: string[];
   credits: string;
-  /** Cover flair for this album, or missing for none. See lib/flair.ts. */
-  flair?: string;
   /** Pinned projects stay at the top of lists. */
   pinned?: boolean;
   createdAt: string;
@@ -115,30 +107,8 @@ export type User = {
   handle: string;
   email: string;
   studioName: string;
-  /** Profile photo as a small image data URL, saved in this browser. */
+  /** Profile photo as a small image data URL. */
   avatar?: string;
-  /** Chosen avatar frame. See lib/profileFlair.ts. */
-  flair?: string;
-  /** Chosen avatar effect. See lib/profileFlair.ts. */
-  fx?: string;
-};
-
-/** A gift bought with star points and sent to a friend: a flair (frame) and/or a reward (fx). */
-export type StarGift = {
-  id: string;
-  friendId: string;
-  flair?: string;
-  fx?: string;
-  /** Star points paid for this gift. */
-  cost: number;
-  at: string;
-};
-
-/** Star points: what you unlocked early and what you sent to friends. */
-export type StarLedger = {
-  /** Milestone ids unlocked early with star points. */
-  unlocked: string[];
-  gifts: StarGift[];
 };
 
 export type Db = {
@@ -148,10 +118,21 @@ export type Db = {
   tracks: Track[];
   shares: Share[];
   activity: ActivityItem[];
-  /** Star points ledger. Missing in old libraries; treat as empty. */
-  stars?: StarLedger;
+  /** What Maya posted on the social page. Demo library only; accounts keep posts in the database. */
+  demoPosts?: { id: string; shareId?: string; title: string; body: string; createdAt: string }[];
   createdAt: string;
   updatedAt: string;
+};
+
+/** Who is signed in, and what follows them between devices. */
+export type Account = {
+  id: string;
+  /** True for the Maya testing library, which is shared and not a real account. */
+  demo: boolean;
+  /** False until the welcome tour has been seen. */
+  onboarded: boolean;
+  /** Saved solar system look. See lib/customize.ts. */
+  look: unknown;
 };
 
 export type LibraryData = Omit<Db, 'shares'> & {
@@ -226,9 +207,37 @@ export type LockedSharePayload = {
 };
 
 export type TrackPatch = Partial<
-  Pick<Track, 'title' | 'projectId' | 'folderId' | 'discNumber' | 'notes' | 'bpm' | 'musicalKey' | 'artwork' | 'rating'>
+  Pick<Track, 'title' | 'projectId' | 'folderId' | 'notes' | 'bpm' | 'musicalKey' | 'artwork' | 'rating'>
 >;
 
 export type ProjectPatch = Partial<
   Pick<Project, 'title' | 'description' | 'artwork' | 'folderId' | 'tags' | 'credits'>
 >;
+
+/** A song or album someone posted on the social page. */
+export type SocialSong = {
+  token: string;
+  /** What the poster wrote, or empty. */
+  note: string;
+  title: string;
+  /** Set when this is a whole album. */
+  trackCount: number;
+  artwork: string;
+  tags: string[];
+  plays: number;
+  author: { name: string; handle: string };
+  mine: boolean;
+  postedAt: string;
+  tracks: PublicTrack[];
+};
+
+export type SocialPost = {
+  id: string;
+  title: string;
+  body: string;
+  author: { name: string; handle: string };
+  mine: boolean;
+  createdAt: string;
+};
+
+export type SocialPage = { songs: SocialSong[]; posts: SocialPost[] };

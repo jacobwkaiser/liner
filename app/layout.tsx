@@ -11,6 +11,9 @@ import './styles/customize.css';
 import './styles/onboarding.css';
 import './styles/tour.css';
 import './styles/responsive.css';
+import './styles/space.css';
+import './styles/retro.css';
+import './styles/social.css';
 
 export const metadata: Metadata = {
   title: 'orbit',
@@ -18,17 +21,14 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f7f6f3' },
-    { media: '(prefers-color-scheme: dark)', color: '#0b0b0d' },
-  ],
+  themeColor: '#050507',
   width: 'device-width',
   initialScale: 1,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className="retro">
       <body>{children}</body>
     </html>
   );

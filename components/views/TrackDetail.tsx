@@ -12,7 +12,6 @@ import {
   Play,
   Plus,
   Share2,
-  Sparkles,
   Star,
   Users,
 } from 'lucide-react';
@@ -29,18 +28,14 @@ import {
   formatRelative,
   originalFileName,
   pluralize,
-  projectDiscCount,
-  trackDisc,
   tracksForProject,
 } from '@/lib/format';
 import type { LibraryData, Project, Track } from '@/lib/types';
-import { libraryStats } from '@/lib/unlocks';
-import { FlairModal } from '../FlairModal';
 import { ProfileAvatar } from '../ProfileAvatar';
 import { StarRating } from '../StarRating';
 import { TrackTable } from '../TrackTable';
 import { Waveform } from '../Waveform';
-import { SpaceBackdrop, SpaceGrainOverlay } from './SpaceBackdrop';
+import { SpaceBackdrop } from './SpaceBackdrop';
 
 type TrackDetailProps = {
   data: LibraryData;
@@ -62,8 +57,6 @@ type TrackDetailProps = {
   onShareTrack: (trackId: string) => void;
   onOpenProject: (projectId: string) => void;
   onAddTracks: (projectId?: string | null) => void;
-  /** Saves a cover flair for a song or an album ('none' removes it). */
-  onSetFlair: (targetType: 'track' | 'project', id: string, flair: string) => void;
 };
 
 /** How long the page takes to fade away before it closes. Keep in step with `.track-stage.is-leaving`. */
@@ -91,10 +84,7 @@ export const TrackDetail = memo(function TrackDetail({
   onShareTrack,
   onOpenProject,
   onAddTracks,
-  onSetFlair,
 }: TrackDetailProps) {
-  // True while the cover flair picker is open.
-  const [flairOpen, setFlairOpen] = useState(false);
   // Custom look: null until the saved value loads, so the first paint uses the default sky.
   const [custom, setCustom] = useState<Customization | null>(null);
   useEffect(() => {
@@ -131,8 +121,6 @@ export const TrackDetail = memo(function TrackDetail({
   const albumTracks = project ? tracksForProject(data.tracks, project.id) : [];
   const queueIds = albumTracks.length ? albumTracks.map((t) => t.id) : [track.id];
   const share = data.shares.find((s) => s.targetType === 'track' && s.targetId === track.id && s.active);
-  const discCount = project ? projectDiscCount(project, data.tracks) : 1;
-  const discValue = Math.min(trackDisc(track), discCount);
   const coverGlow = look.sun.glow;
   const stageStyle = { ...stageVars, '--track-glow': coverGlow } as CSSProperties;
 
@@ -143,7 +131,6 @@ export const TrackDetail = memo(function TrackDetail({
       </div>
       <div className="track-stage-scrim" aria-hidden="true" />
       <div className="track-stage-topfade" aria-hidden="true" />
-      <SpaceGrainOverlay />
 
       <header className="stage-top track-stage-top">
         <button
@@ -167,8 +154,6 @@ export const TrackDetail = memo(function TrackDetail({
             <ProfileAvatar
               name={data.user.name}
               avatar={data.user.avatar}
-              flair={data.user.flair}
-              fx={data.user.fx}
               size="sm"
             />
           </button>
@@ -180,7 +165,6 @@ export const TrackDetail = memo(function TrackDetail({
           <header className="project-hero">
             <div className="project-hero-cover">
               <img src={track.artwork} alt="" />
-              {track.flair ? <span className="cover-flair" data-flair={track.flair} aria-hidden="true" /> : null}
             </div>
             <div className="project-hero-copy">
               <div className="focus-tags">
@@ -202,7 +186,6 @@ export const TrackDetail = memo(function TrackDetail({
                     <Pin size={11} fill="currentColor" /> Pinned
                   </span>
                 ) : null}
-                {project && discCount > 1 ? <span className="tag-pill tag-ghost">Disc {discValue}</span> : null}
                 {track.rating ? <span className="tag-pill tag-ghost">{track.rating} / 5 stars</span> : null}
               </div>
               <h1>{track.title}</h1>
@@ -260,14 +243,6 @@ export const TrackDetail = memo(function TrackDetail({
                     label={`Rate ${track.title} from 1 to 5 stars`}
                   />
                 </span>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-lg"
-                  onClick={() => setFlairOpen(true)}
-                  title="Pick a cover flair for this song"
-                >
-                  <Sparkles size={16} /> Flair
-                </button>
                 <button
                   type="button"
                   className={cn('icon-btn lg bordered', track.pinned && 'is-fav')}
@@ -392,20 +367,6 @@ export const TrackDetail = memo(function TrackDetail({
           )}
         </div>
       </div>
-
-      {flairOpen ? (
-        <FlairModal
-          kind="track"
-          name={track.title}
-          current={track.flair}
-          stats={libraryStats(data)}
-          onClose={() => setFlairOpen(false)}
-          onPick={(flair) => {
-            setFlairOpen(false);
-            onSetFlair('track', track.id, flair);
-          }}
-        />
-      ) : null}
     </div>
   );
 });

@@ -1,0 +1,762 @@
+/*
+  Old web, in space. The 2005 look for all of orbit: scuffed grey buttons, small Arial, underlined
+  links, grey title bars and dashed rules. Loaded last, and switched on by `retro` on <html>.
+  Button faces are drawn by scripts/worn-buttons.mjs. The sky, suns and covers are left alone.
+*/
+
+html.retro {
+  color-scheme: dark;
+  --rt-font: Arial, Helvetica, 'Liberation Sans', sans-serif;
+  --rt-text: #e9e8e4;
+  --rt-dim: #a9b3c6;
+  --rt-link: #8fb4ff;
+  --rt-link-hot: #ff9a5c;
+  --rt-box: #0b1630;
+  --rt-box-2: #152547;
+  --rt-rule: #3c5f9c;
+  --rt-bar: #c9c7c1;
+  --rt-bar-ink: #1a1a1a;
+  --rt-blue: linear-gradient(#5aa2ee, #2c70c8 48%, #1f5cb0 50%, #2a6cc4);
+  --rt-orange: linear-gradient(#ffb347, #f8901c 48%, #ec7a08 50%, #f58d1a);
+  --rt-gold: #ffa632;
+  --rt-tab: #b9c9ea;
+  --rt-tab-link: #0a2fb5;
+  --rt-note: #ffecb0;
+  --rt-promo: #ffc794;
+}
+
+/* The app's own tokens, pointed at the old-web palette. `.stage` sets its own, so it is listed too. */
+html.retro,
+.retro .stage {
+  --bg: #08090d;
+  --bg-deep: #050507;
+  --surface: var(--rt-box);
+  --surface-2: var(--rt-box-2);
+  --ink: var(--rt-text);
+  --ink-2: #d0d5df;
+  --muted: var(--rt-dim);
+  --muted-2: #8b97ad;
+  --line: #294575;
+  --line-strong: var(--rt-rule);
+  --on-ink: #111;
+  --accent: var(--rt-link);
+  --accent-soft: rgb(143 180 255 / 16%);
+  --on-accent: #111;
+  --danger: #ff8d80;
+  --danger-bg: rgb(255 141 128 / 14%);
+  --glass: var(--rt-box);
+  --glass-line: var(--rt-rule);
+  --shadow-sm: none;
+  --shadow-md: none;
+  --font-sans: var(--rt-font);
+  --radius-lg: 0px;
+  --radius-md: 0px;
+  --radius-sm: 0px;
+}
+
+.retro body {
+  font-family: var(--rt-font);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: auto;
+}
+
+.retro body * {
+  letter-spacing: 0 !important;
+}
+
+.retro :focus-visible {
+  outline: 1px dotted #fff;
+  outline-offset: 3px;
+  border-radius: 0;
+}
+
+/* ---------- Text ---------- */
+
+.retro h1,
+.retro h2,
+.retro h3 {
+  font-weight: bold;
+  letter-spacing: 0;
+  line-height: 1.2;
+}
+
+.retro h1 { font-size: 24px; }
+.retro h2 { font-size: 18px; }
+.retro h3 { font-size: 15px; }
+
+.retro .rt-meta {
+  color: var(--rt-dim);
+  font-size: 12px;
+}
+
+.retro a,
+.retro .rt-link {
+  color: var(--rt-link);
+  text-decoration: underline;
+  text-underline-offset: 1px;
+  cursor: pointer;
+}
+
+.retro a:hover,
+.retro .rt-link:hover {
+  color: var(--rt-link-hot);
+}
+
+.retro .rt-title-link {
+  font-size: 15px;
+  font-weight: bold;
+}
+
+/* "Home | Upload | Record" */
+.retro .rt-pipes {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.retro .rt-pipes > * + *::before {
+  content: '|';
+  display: inline-block;
+  margin: 0 8px;
+  color: var(--rt-dim);
+}
+
+/* ---------- Buttons ---------- */
+
+.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, button.glass,
+    .tour-skip, .tour-actions button, .track-back, .back-link, .select-pill, .stage-play, .pd-play, .np-play,
+    .np-ctl, .track-play, .project-play, .palette-play, .discover-play, .share-track-play, .version-add-btn,
+    .drawer-pin-btn, .cz-random, .cz-reset, .share-url-box button) {
+  --face: url('/ui/worn-a.png');
+  --face-down: url('/ui/worn-a-down.png');
+  --glyph: #111;
+  box-sizing: border-box;
+  color: #111;
+  /* Fills hairline gaps between the slices of the picture at odd zoom levels. */
+  background: linear-gradient(#c4c1ba 0 0) center / calc(100% + 6px) calc(100% + 6px) no-repeat border-box;
+  background-origin: padding-box;
+  border: 6px solid transparent;
+  /* The middle stretches up and down, so the shine always stops halfway. */
+  border-image: var(--face) 12 fill / 6px / 0 repeat stretch;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  font-family: var(--rt-font);
+  text-decoration: none;
+  transition: opacity var(--t-base) ease;
+}
+
+.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, button.glass,
+    .tour-skip, .tour-actions button, .track-back, .back-link, .select-pill, .stage-play, .pd-play, .np-play,
+    .np-ctl, .track-play, .project-play, .palette-play, .discover-play, .share-track-play, .version-add-btn,
+    .drawer-pin-btn, .cz-random, .cz-reset, .share-url-box button):where(:nth-of-type(3n + 2)) {
+  --face: url('/ui/worn-b.png');
+  --face-down: url('/ui/worn-b-down.png');
+}
+
+.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, button.glass,
+    .tour-skip, .tour-actions button, .track-back, .back-link, .select-pill, .stage-play, .pd-play, .np-play,
+    .np-ctl, .track-play, .project-play, .palette-play, .discover-play, .share-track-play, .version-add-btn,
+    .drawer-pin-btn, .cz-random, .cz-reset, .share-url-box button):where(:nth-of-type(3n)) {
+  --face: url('/ui/worn-c.png');
+  --face-down: url('/ui/worn-c-down.png');
+}
+
+.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, button.glass,
+    .tour-skip, .tour-actions button, .track-back, .back-link, .select-pill, .stage-play, .pd-play, .np-play,
+    .np-ctl, .track-play, .project-play, .palette-play, .discover-play, .share-track-play, .version-add-btn,
+    .drawer-pin-btn, .cz-random, .cz-reset, .share-url-box button):hover:not(:disabled) {
+  color: #111;
+  background-color: transparent;
+  box-shadow: none;
+  filter: brightness(1.13);
+}
+
+.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, button.glass,
+    .tour-skip, .tour-actions button, .track-back, .back-link, .select-pill, .stage-play, .pd-play, .np-play,
+    .np-ctl, .track-play, .project-play, .palette-play, .discover-play, .share-track-play, .version-add-btn,
+    .drawer-pin-btn, .cz-random, .cz-reset, .share-url-box button):is(:active:not(:disabled), [aria-pressed='true'], .is-on, .is-active) {
+  border-image-source: var(--face-down);
+  filter: none;
+}
+
+.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, button.glass,
+    .tour-skip, .tour-actions button, .track-back, .back-link, .select-pill, .stage-play, .pd-play, .np-play,
+    .np-ctl, .track-play, .project-play, .palette-play, .discover-play, .share-track-play, .version-add-btn,
+    .drawer-pin-btn, .cz-random, .cz-reset, .share-url-box button):disabled {
+  color: #6d6b66;
+  opacity: 0.7;
+}
+
+/* The one main button on a screen is orange, like the logo's BETA tag. Small ones stay grey. */
+.retro :is(.btn-primary:not(.btn-sm), .entry-button.primary, .entry-field button.primary) {
+  --face: url('/ui/hot-a.png');
+  --face-down: url('/ui/hot-a-down.png');
+  color: #241200;
+  background-image: linear-gradient(#f0852a 0 0);
+  font-weight: bold;
+}
+
+/* Play and pause are blue glass balls, like the O in the logo. */
+.retro :is(
+    .stage-play, .pd-play, .np-play, .track-play, .project-play, .palette-play, .discover-play, .share-track-play,
+    button.stage-stat-play
+  ):not(#_) {
+  color: #fff;
+  background: url('/ui/ball.svg') center / 100% 100% no-repeat;
+  border: 0;
+  border-image: none;
+  border-radius: 50%;
+}
+
+.retro :is(
+    .stage-play, .pd-play, .np-play, .track-play, .project-play, .palette-play, .discover-play, .share-track-play,
+    button.stage-stat-play
+  ):not(#_):hover:not(:disabled) {
+  color: #fff;
+  border-radius: 50%;
+}
+
+.retro :is(
+    .stage-play, .pd-play, .np-play, .track-play, .project-play, .palette-play, .discover-play, .share-track-play,
+    button.stage-stat-play
+  ):not(#_):active:not(:disabled) {
+  border-image: none;
+  filter: brightness(0.82);
+}
+
+.retro :is(
+    .stage-play, .pd-play, .np-play, .track-play, .project-play, .palette-play, .discover-play, .share-track-play,
+    button.stage-stat-play
+  ):not(#_) svg {
+  filter: drop-shadow(0 1px 0 #06205f);
+}
+
+.retro .track-num { display: none; }
+.retro .track-play .track-play-icon { opacity: 1; color: #fff; }
+
+.retro .btn {
+  height: 32px;
+  padding: 0 12px;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.retro .btn:is(:hover, :active) { transform: none; }
+.retro .btn-primary { font-weight: bold; }
+.retro .btn-lg, .retro .btn-xl { height: 40px; padding: 0 20px; font-size: 16px; }
+.retro .btn-sm { height: 26px; padding: 0 5px; font-size: 12px; }
+.retro .icon-btn { width: 32px; height: 32px; }
+.retro .icon-btn.sm { width: 28px; height: 28px; }
+.retro .icon-btn.xs { width: 24px; height: 24px; }
+.retro .icon-btn svg { flex: none; }
+.retro :is(.btn-danger, .btn-danger-solid, .modal-delete-link):not(:disabled) { color: #a80f06; font-weight: bold; }
+
+/* ---------- Boxes ---------- */
+
+.retro .rt-box {
+  background: var(--rt-box);
+  border: 1px solid var(--rt-rule);
+}
+
+.retro .rt-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 9px;
+  background: var(--rt-bar);
+  color: var(--rt-bar-ink);
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.retro .rt-bar a,
+.retro .rt-bar .rt-link,
+.retro .rt-note a,
+.retro .rt-promo a,
+.retro .rt-tabs button {
+  color: var(--rt-tab-link);
+}
+
+.retro .rt-bar a:hover,
+.retro .rt-bar .rt-link:hover,
+.retro .rt-note a:hover,
+.retro .rt-promo a:hover,
+.retro .rt-tabs button:hover {
+  color: #b32d00;
+}
+
+.retro .rt-row {
+  display: flex;
+  gap: 12px;
+  padding: 11px;
+}
+
+.retro .rt-row + .rt-row {
+  border-top: 1px dashed var(--rt-rule);
+}
+
+.retro .rt-thumb {
+  flex: none;
+  width: 84px;
+  height: 84px;
+  object-fit: cover;
+  border: 4px solid #f3f2ee;
+}
+
+.retro .rt-note,
+.retro .rt-promo {
+  padding: 10px 12px;
+  color: #1a1a1a;
+  background: var(--rt-note);
+}
+
+.retro .rt-promo {
+  background: var(--rt-promo);
+}
+
+/* ---------- Tabs ---------- */
+
+.retro .rt-tabs {
+  display: flex;
+  gap: 2px;
+}
+
+.retro .rt-tabs button {
+  min-height: 28px;
+  padding: 0 16px;
+  background: var(--rt-tab);
+  border-radius: 5px 5px 0 0;
+  font-weight: bold;
+  text-decoration: underline;
+}
+
+.retro .rt-tabs button[aria-selected='true'] {
+  background: var(--rt-bar);
+  color: var(--rt-bar-ink);
+  text-decoration: none;
+}
+
+/* ---------- Forms ---------- */
+
+.retro .field {
+  display: grid;
+  gap: 4px;
+}
+
+.retro .field-label {
+  color: inherit;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.retro input:is([type='text'], [type='email'], [type='password'], [type='search']),
+.retro textarea,
+.retro select {
+  width: 100%;
+  height: 28px;
+  padding: 3px 6px;
+  color: #111;
+  color-scheme: light;
+  background: #fff;
+  border: 2px solid;
+  border-color: #6f6d68 #dedcd6 #dedcd6 #6f6d68;
+  border-radius: 0;
+  box-shadow: none;
+  font: 13px var(--rt-font);
+}
+
+.retro textarea {
+  height: auto;
+  line-height: 1.4;
+  min-height: 62px;
+}
+
+.retro select {
+  padding-right: 26px;
+  appearance: none;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='24'%3E%3Cpath fill='%23cfccc6' d='M0 0h22v24H0z'/%3E%3Cpath fill='%23111' d='M7 10h8l-4 5z'/%3E%3C/svg%3E") right center no-repeat;
+}
+
+.retro input::placeholder,
+.retro textarea::placeholder {
+  color: #6b6b6b;
+}
+
+.retro input:is([type='checkbox'], [type='radio']) {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  color-scheme: light;
+  accent-color: #1c49c9;
+}
+
+.retro .rt-error {
+  color: #ff8d80;
+  font-weight: bold;
+}
+
+/* Fingers need more room than a 2005 mouse did. */
+@media (pointer: coarse) {
+  .retro .btn,
+  .retro .icon-btn { height: 44px; }
+  .retro .icon-btn { width: 44px; }
+  .retro .rt-tabs button { min-height: 40px; }
+  .retro input:is([type='text'], [type='email'], [type='password'], [type='search']) { height: 40px; font-size: 16px; }
+}
+
+/* ---------- The app's own pieces ---------- */
+
+/* Square off everything that was a pill or a rounded card. Suns, planets, dots and avatars stay round. */
+.retro :is(.modal-panel, .palette-panel, .palette-quick, .palette-quick-icon, .palette-row, .palette-row-main,
+    .palette-thumb, .palette-folder-icon, .side-item, .side-badge, .profile-btn, .search-trigger, .toast, .drop-veil-card,
+    .customize-panel, .cz-preset, .cz-preset-art, .drawer-wave-card, .version-row, .version-badge,
+    .active-version-pill, .version-upload-box, .drawer-share-card, .drawer-file-box, .drawer-rate, .form-error,
+    .inline-notice, .cover-choice, .upload-dropzone, .upload-list, .record-preview-card,
+    .record-preview-cover, .share-preview, .share-preview-art, .share-link-box, .share-paused-note,
+    .share-stat-grid > div, .share-settings, .share-setup-card, .setting-icon, .profile-preview, .entry-field,
+    .entry-progress span, .stage-profile, .player-dock, .pd-cover, .pd-error, .np-sheet, .np-art-frame,
+    .np-card, .np-loop-times > div, .np-note, .share-hero-art, .share-hero-art-wrap::before, .share-art-badge,
+    .share-track-main, .share-cta, .lock-card, .discover-card, .discover-cover, .discover-kind,
+    .stage-search.glass, .stage-search-results button, .stage-stats.glass, .stage-stat,
+    .stage-stat-row, .stage-stat-main, .stage-stat-cover, .stage-zoom-hint, .tour-card, .tag-pill, .trash-panel, .project-cover-wrap, .project-tag,
+    .project-hero-cover, .project-share-strip, .track-table.card-table, .track-row, .track-cover,
+    .track-cover-wrap, .version-pill, .project-chip, .filter-search, .empty-panel, .share-summary-strip,
+    .share-card, .share-thumb, .status-pill, .share-url-box, .track-wave-card, .track-rate-control,
+    .drawer-cover) {
+  border-radius: 0;
+}
+
+/* Flat dark boxes instead of glass. */
+.retro :is(.modal-panel, .palette-panel, .customize-panel, .stage-profile, .np-sheet, .stage-search.glass,
+    .stage-stats.glass, .stage-zoom-hint, .tour-card, .track-drawer, .drop-veil-card, .lock-card, .toast) {
+  color: var(--rt-text);
+  background: var(--rt-box);
+  border: 1px solid var(--rt-rule);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.retro :is(.modal-backdrop, .palette-backdrop, .np-backdrop) {
+  background: rgb(0 0 0 / 62%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Grey title bars. */
+.retro :is(.modal-head, .cz-head) {
+  align-items: center;
+  padding: 6px 7px 6px 11px;
+  color: var(--rt-bar-ink);
+  background: var(--rt-bar);
+}
+
+.retro :is(.modal-head, .cz-head) h2 {
+  color: inherit;
+  font-size: 15px;
+  font-weight: bold;
+}
+
+.retro :is(.modal-head, .cz-head) p {
+  margin-top: 2px;
+  color: #3d3c39;
+  font-size: 12px;
+}
+
+.retro .modal-body { padding: 14px 12px; }
+.retro .modal-foot { padding: 0 12px 12px; }
+
+/* White boxes you type in. */
+.retro :is(
+    .field input, .field textarea, .field select, .drawer-field input, .drawer-field select, .notes-area,
+    .version-note-input, .upload-title-input, .entry-field input, .stage-search-field input, .palette-search
+    input, .filter-search input
+  ):not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']) {
+  color: #111;
+  color-scheme: light;
+  background-color: #fff;
+  border: 2px solid;
+  border-color: #6f6d68 #dedcd6 #dedcd6 #6f6d68;
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 13px;
+  padding: 4px 7px;
+}
+
+.retro :is(.field, .drawer-field) :is(input, select):not([type='checkbox'], [type='radio'], [type='range']) { height: 30px; }
+.retro :is(.field, .drawer-field) select { padding-right: 30px; }
+.retro :is(.field input, .drawer-field input, .entry-field input):read-only { color: #55534e; background-color: #d9d7d1; }
+.retro .field-label { color: var(--rt-text); font-size: 13px; font-weight: bold; }
+.retro .field-hint { font-size: 12px; }
+
+@media (pointer: coarse) {
+  /* Phones zoom the page when a field's text is smaller than this. */
+  .retro :is(input, select, textarea) { font-size: 16px !important; }
+}
+
+/* Welcome and login */
+.retro .entry-button { height: 44px; font-size: 16px; font-weight: 400; }
+.retro .entry-button.primary { font-weight: bold; }
+.retro .entry-field { gap: 8px; padding: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.retro .entry-field:not(:has(button)) { min-height: 0; }
+.retro .entry-field input { height: 40px; font-size: 16px; }
+.retro .entry-field:has(> span) > span { color: var(--rt-text); font-size: 16px; }
+.retro .entry-field button, .retro .entry-back { width: 40px; height: 40px; }
+.retro .entry-progress span { height: 6px; }
+.retro .entry-page h1 { margin-bottom: 14px; }
+.retro .entry-page p { font-size: 13px; }
+.retro .entry-link, .retro .stage-profile > button:not(.stage-profile-id) {
+  color: var(--rt-link);
+  font-size: 13px;
+  font-weight: 400;
+  text-decoration: underline;
+}
+.retro .entry-link:hover, .retro .stage-profile > button:not(.stage-profile-id):hover { color: var(--rt-link-hot); }
+
+/* Home screen */
+.retro .glass-round { width: 34px; height: 34px; }
+.retro .stage-tools { gap: 6px; }
+.retro .glass:hover, .retro .glass:active { transform: none; }
+.retro .stage-meta strong { font-size: 13px; }
+.retro .stage-search-results button:hover { background: var(--rt-box-2); }
+
+/* Tour */
+.retro .tour-card { padding: 14px; }
+.retro .tour-card h2 { font-size: 18px; }
+.retro .tour-card p { font-size: 13px; }
+.retro .tour-card::before, .retro .tour-card::after { background: var(--rt-bar); box-shadow: none; }
+.retro .tour-skip { min-height: 32px; padding: 0 12px; font-size: 13px; font-weight: 400; }
+.retro .tour-actions button { height: 32px; font-size: 13px; }
+
+/* Player: a grey bar across the bottom, so its own text goes dark. */
+.retro .player-dock {
+  --ink: #1a1a1a;
+  --on-ink: #1a1a1a;
+  --muted: #4c4b47;
+  --lime: #1c49c9;
+  --accent: #1c49c9;
+  color: #1a1a1a;
+  background: var(--rt-bar);
+  border-top: 2px solid #f3f2ee;
+  box-shadow: none;
+}
+.retro .player-dock :is(.pd-sub, .pd-time) { color: #4c4b47; font-size: 12px; }
+.retro .player-dock .pd-volume { color: #1a1a1a; }
+.retro .player-dock .pd-play { width: 38px; height: 38px; }
+.retro .player-dock .is-on { color: #0a2fb5; }
+.retro input[type='range']::-webkit-slider-runnable-track { border-radius: 0; }
+.retro input[type='range']::-webkit-slider-thumb { border-radius: 0; }
+.retro input[type='range']::-moz-range-track { border-radius: 0; }
+.retro input[type='range']::-moz-range-thumb { border-radius: 0; }
+.retro .player-dock-wrap,
+.retro .app-shell.has-stage .player-dock-wrap { bottom: 0; padding-inline: 0; }
+.retro .player-dock { width: 100%; max-width: none; padding: 8px max(18px, 50% - 540px); }
+.retro .player-dock .star.is-on { color: #a35400; }
+
+/* The grid's Add button sits above the player. */
+.retro .app-shell:has(.player-dock) .is-grid .stage-center { top: calc(100% - 122px); }
+/* So do the zoom buttons. */
+.retro .app-shell:has(.player-dock) .stage-zoom { bottom: 128px; }
+
+/* The small player, while the mouse is elsewhere: no bar, just cover, title, buttons and waveform.
+   The buttons stay in the middle, so nothing jumps sideways when you reach for them. */
+@media (hover: hover) and (pointer: fine) and (min-width: 761px) {
+  .retro .player-dock-wrap.is-compact .player-dock {
+    --ink: #fff;
+    --on-ink: #fff;
+    --lime: #8fb4ff;
+    position: relative;
+    min-height: 0;
+    padding-block: 6px 8px;
+    color: #fff;
+    background: none;
+    border-color: transparent;
+    pointer-events: none;
+  }
+  /* The space behind it gets darker towards the bottom, so it can be read over a page. */
+  .retro .player-dock-wrap.is-compact::before {
+    content: '';
+    position: absolute;
+    inset: -36px 0 0;
+    background: linear-gradient(transparent, rgb(5 5 7 / 97%) 36px);
+  }
+  .retro .is-compact :is(.pd-left, .pd-center) > * { pointer-events: auto; }
+  .retro .is-compact .pd-left { justify-content: flex-end; }
+  .retro .is-compact .pd-cover { width: 40px; height: 40px; }
+  .retro .is-compact .pd-title { font-size: 13px; }
+  .retro .is-compact :is(.pd-sub, .pd-rate, .pd-time, .pd-right) { display: none; }
+  .retro .is-compact .pd-center { gap: 4px; }
+  .retro .is-compact .pd-progress-row { justify-content: center; }
+  .retro .is-compact .pd-progress-row > * { flex: 0 1 320px; }
+  .retro .is-compact .pd-progress-row .wave { height: 18px !important; }
+  .retro .is-compact .pd-progress-row .wave-bar:not(.is-played) { opacity: 0.45; }
+}
+
+/* Panels that used to be cream. */
+.retro :is(.project-share-strip, .empty-panel, .share-summary-strip,
+    .share-card.is-paused, .np-card, .search-trigger, .discover-card:hover) { background: var(--rt-box); }
+.retro :is(.side-item, .profile-btn):hover { background: var(--rt-box-2); }
+.retro :is(.topbar, .drop-veil) { background: var(--bg-deep); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.retro .topbar { border-bottom: 1px solid var(--rt-rule); }
+.retro .btn:is(.topbar-record, .topbar-upload) { padding: 0 8px; }
+.retro :is(.status-pill.is-live) { color: #7fd0ae; }
+.retro .drawer-pin-btn.drawer-pin-btn { width: auto; height: 28px; padding: 0 6px; font-weight: 400; }
+/* The player is one bar across the whole window; the slide-out sidebar opens over it. */
+.retro .player-dock-wrap { left: 0; }
+.retro .sidebar { z-index: 70; }
+/* One box per field, not a field inside a box. */
+.retro :is(.filter-search, .palette-search, .select-pill):not(#_) { background: none; border: 0; border-image: none; padding-inline: 0; }
+.retro .palette-search:not(#_) { padding-inline: 16px; }
+.retro .select-pill > svg:last-child { display: none; }
+.retro .select-pill select { width: auto; }
+.retro .select-pill { color: var(--ink); }
+.retro .share-hero-art-wrap::before { display: none; }
+.retro .share-hero-art { transform: none; border-radius: 0; box-shadow: none; }
+@media (pointer: coarse) {
+  .retro select:not(#_) { height: 40px; padding-right: 32px; font-size: 16px; text-overflow: ellipsis; background-position: right center; background-size: 26px 100%; }
+  .retro .social-search :is(input, .btn):not(#_) { height: 44px; }
+  .retro .social-search .btn { flex: none; }
+}
+
+/* Leave room for the home screen's buttons beside the wide logo. */
+@media (max-width: 480px) {
+  .retro .app-shell .stage-top .logo-img { height: 31px; }
+  .retro .app-shell .stage-tools { gap: 5px; }
+}
+
+/* ---------- 2005 portal: framed boxes with coloured title bars ---------- */
+
+/* Blue bars on boxes and windows. Orange marks the ones worth a look. Text on orange stays dark to read. */
+.retro :is(.rt-bar, .modal-head, .cz-head) { color: #fff; background: var(--rt-blue); text-shadow: 1px 1px 0 #123a75; }
+.retro .rt-bar.is-orange { color: #241200; background: var(--rt-orange); text-shadow: none; }
+.retro :is(.modal-head, .cz-head) p { color: #fff; }
+.retro .rt-bar :is(a, .rt-link) { color: #fff; }
+.retro .rt-bar :is(a, .rt-link):hover { color: #ffe08a; }
+
+/* A light line, a gap, then a blue or orange line. */
+.retro :is(.rt-box, .modal-panel, .palette-panel, .customize-panel, .stage-stats.glass, .stage-profile, .tour-card, .lock-card) {
+  border: 2px solid #4c8ddc;
+  outline: 1px solid #e8eefb;
+}
+.retro .rt-box.is-orange { border-color: #f8901c; }
+.retro .rt-promo { background: #fff6e6; border: 2px solid #f8901c; outline: 1px solid #fff; }
+.retro .rt-promo h3 { color: #a84600; }
+
+/* Square bullets. */
+.retro .rt-bullets { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+.retro .rt-bullets li { position: relative; padding-left: 14px; }
+.retro .rt-bullets li::before { content: ''; position: absolute; left: 0; top: .42em; width: 7px; height: 7px; background: #f8901c; border: 1px solid #b65a00; }
+
+/* Library, albums, shared songs and Discover: one framed page floating in space. */
+.retro body { background: var(--bg-deep); }
+.retro :is(.share-page, .share-root, .discover-page, .app-shell) { background: none; }
+.retro .app-content { padding: 20px 20px 150px; }
+.retro .topbar { position: relative; height: auto; max-width: 1040px; margin: 0 auto; padding: 7px 10px; background: var(--rt-bar); border: 0; }
+.retro .portal-head { max-width: 1040px; margin: 0 auto; padding-top: 18px; }
+.retro .search-trigger:not(#_) { height: 28px; min-width: 200px; color: #55534e; background: #fff; border: 2px solid; border-color: #6f6d68 #dedcd6 #dedcd6 #6f6d68; }
+.retro .topbar .crumbs { color: #1a1a1a; }
+.retro .app-content > .view-stage > .view,
+.retro .share-main,
+.retro .discover-main {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 18px;
+  background: var(--rt-box);
+  border: 2px solid #4c8ddc;
+  outline: 1px solid #e8eefb;
+}
+.retro :is(.share-main, .discover-main) { width: calc(100% - 28px); }
+.retro :is(.public-nav, .public-footer) { box-sizing: border-box; width: calc(100% - 28px); max-width: 1040px; margin-inline: auto; padding: 14px 0; border: 0; background: none; }
+
+/* Section headings become title bars. */
+.retro .section-head {
+  align-items: center;
+  margin: 0 0 12px;
+  padding: 5px 9px;
+  min-height: 32px;
+  color: #fff;
+  background: var(--rt-blue);
+}
+.retro :is(.library-pinned, .share-tracklist) .section-head { background: var(--rt-orange); }
+.retro .section-head :is(h2, .muted) { margin: 0; color: #fff; font-size: 14px; text-shadow: 1px 1px 0 #123a75; }
+.retro :is(.library-pinned, .share-tracklist) .section-head :is(h2, .muted) { color: #241200; text-shadow: none; }
+.retro .section-head .btn { height: 24px; padding: 0 4px; font-size: 12px; }
+.retro .eyebrow { display: none; }
+
+.retro .library-section > .project-grid + .section-head { margin-top: 18px; }
+
+/* Album cards and rows. */
+.retro .discover-card { text-decoration: none; }
+.retro .discover-card :is(p, span) { color: var(--rt-text); }
+.retro .track-row .track-title { color: var(--rt-link); text-decoration: underline; }
+.retro .project-grid { gap: 14px; }
+.retro .project-card, .retro .discover-card { padding: 8px; background: var(--rt-box-2); border: 1px solid var(--rt-rule); border-radius: 0; box-shadow: none; }
+.retro :is(.project-card, .discover-card):hover { transform: none; border-color: #f8901c; }
+.retro .project-card :is(h3), .retro .discover-card h2 { color: var(--rt-link); text-decoration: underline; }
+.retro :is(.project-cover-wrap, .project-hero-cover, .discover-cover, .share-hero-art-wrap) { border: 4px solid #f3f2ee; outline: 1px solid #2c70c8; border-radius: 0; box-shadow: none; background: #f3f2ee; }
+.retro :is(.project-cover-wrap, .project-hero-cover, .discover-cover) img { border-radius: 0; transform: none; }
+.retro .project-hero h1, .retro .track-stage .project-hero-copy h1, .retro .share-hero h1, .retro .discover-hero h1 { font-size: 26px; line-height: 1.2; }
+.retro .track-row { border-bottom: 1px dashed var(--rt-rule); }
+.retro .track-row:nth-child(even) { background: rgb(255 255 255 / 3%); }
+.retro .track-stage .track-stage-inner { box-sizing: border-box; max-width: 1040px; padding: 18px; background: var(--rt-box); border: 2px solid #4c8ddc; outline: 1px solid #e8eefb; }
+.retro .track-stage :is(.track-wave-card, .track-table.card-table, .project-share-strip) { background: var(--rt-box-2); border: 1px solid var(--rt-rule); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; }
+.retro .inline-icon { color: var(--rt-dim); }
+
+/* No soft shadows, slides or fades between states: things just change. */
+.retro :is(.project-card, .project-cover-wrap img, .discover-card, .btn, .icon-btn, .track-row, .rt-link) { transition: none; }
+
+/* Ordinary scrollbars were chunky. */
+@media (pointer: fine) {
+  .retro * { scrollbar-width: auto; scrollbar-color: auto; }
+  .retro ::-webkit-scrollbar { width: 16px; height: 16px; background: #dcd9d2; }
+  .retro ::-webkit-scrollbar-thumb { background: #c4c1ba; border: 2px solid; border-color: #f6f5f1 #6f6d68 #6f6d68 #f6f5f1; }
+}
+
+@media (max-width: 640px) {
+  .retro .app-content { padding: 12px 8px 150px; }
+  .retro :is(.topbar, .portal-head) { margin-inline: 8px; }
+  .retro .app-content > .view-stage > .view, .retro .share-main, .retro .discover-main, .retro .track-stage .track-stage-inner { padding: 10px; }
+}
+.retro .track-stage-scrim { display: none; }
+.retro .wave-bar { border-radius: 0; }
+.retro .record-big {
+  color: #fff;
+  background: radial-gradient(ellipse 70% 42% at 50% 24%, rgb(255 255 255 / 75%), transparent 100%), radial-gradient(circle at 50% 78%, #ff7a5c, #d61f10 55%, #7d0a04);
+  border: 3px solid #f3f2ee;
+  box-shadow: none;
+}
+@media (max-width: 640px) {
+  .retro .section-head { flex-direction: row; flex-wrap: wrap; justify-content: space-between; text-align: left; }
+  .retro .section-head .btn { height: 32px; padding: 0 6px; }
+  .retro .track-stage-scroll { overflow-x: hidden; padding-inline: 12px; }
+  .retro .project-hero-cover { width: 100%; max-width: none; }
+}
+
+@media (max-width: 640px) {
+  .retro .wave { gap: 1px; }
+  .retro .wave-bar { min-width: 0; }
+}
+.retro .stage-stats-head { align-items: center; margin-bottom: 14px; padding: 8px 10px; background: var(--rt-blue); }
+.retro .stage-stats-head :is(h2, p) { margin: 0; color: #fff; text-shadow: 1px 1px 0 #123a75; }
+.retro .stage-stats-head h2 { font-size: 18px; line-height: 1.3; letter-spacing: 0; }
+@media (max-width: 640px) {
+  .retro .public-nav { flex-wrap: wrap; gap: 8px; }
+  .retro .public-nav .logo-img { height: 30px; }
+  .retro .public-nav .btn { height: 34px; padding: 0 4px; font-size: 12px; }
+}
+
+/* The banner under a share page and Discover: a navy box, so its pale text can be read. */
+.retro .share-cta { background: var(--rt-box-2); color: var(--rt-text); border: 2px solid #f8901c; border-radius: 0; padding: 20px; }
+.retro .share-cta::after { content: none; }
+.retro .share-cta p { color: var(--rt-dim); }
+
+/* The share link sits in a dark well, like a text field you cannot type in. */
+.retro :is(.share-link-box, .share-url-box) { background: #060a1c; color: var(--ink); }
+.retro :is(.share-link-url, .share-url-text) { color: var(--ink); }
+.retro .share-password-form .btn { justify-self: start; align-self: flex-start; }

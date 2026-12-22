@@ -17,10 +17,6 @@ import type { LibraryData, SharePublic } from '@/lib/types';
 
 type SharesViewProps = {
   data: LibraryData;
-  currentId: string | null;
-  isPlaying: boolean;
-  onPlayTrack: (trackId: string, queueIds: string[]) => void;
-  onOpenTrack: (trackId: string) => void;
   onCopy: (text: string, message?: string) => void;
   onOpenSettings: (targetType: 'project' | 'track', targetId: string) => void;
   onUpdateShare: (share: SharePublic, patch: Record<string, unknown>, message?: string) => void;
@@ -30,10 +26,6 @@ type SharesViewProps = {
 
 export function SharesView({
   data,
-  currentId,
-  isPlaying,
-  onPlayTrack,
-  onOpenTrack,
   onCopy,
   onOpenSettings,
   onUpdateShare,
@@ -91,7 +83,7 @@ export function SharesView({
           <span>Total listeners</span>
         </div>
         <p>
-          <Lock size={13} /> Links are unlisted by default. Turn on Discover in a link&apos;s settings to feature it publicly.
+          <Lock size={13} /> Links are private. They only show up for others if you post the song on Social.
         </p>
       </div>
 
@@ -166,8 +158,8 @@ export function SharesView({
                     <span>Password</span>
                   </div>
                   <div>
-                    <strong>{share.listed ? 'Listed' : 'Unlisted'}</strong>
-                    <span>Discover</span>
+                    <strong>{share.listed ? 'Posted' : 'Not posted'}</strong>
+                    <span>Social</span>
                   </div>
                 </div>
 

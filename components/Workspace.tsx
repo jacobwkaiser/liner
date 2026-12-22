@@ -3,23 +3,24 @@
 import { AlertCircle, Loader2, RefreshCw, Upload, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiAction, apiLibrary, errorMessage } from '@/lib/client';
+import { apiAction, apiDemo, apiLibrary, apiProfile, errorMessage } from '@/lib/client';
 import { copyToClipboard } from '@/lib/clipboard';
-import { FRIENDS, FRIEND_TRACKS } from '@/lib/friends';
-import { cn, projectDiscCount, tracksForProject } from '@/lib/format';
-import { readProfiles, saveProfiles, type Profile, type Profiles } from '@/lib/profiles';
-import { libraryStats } from '@/lib/unlocks';
-import type { Folder, LibraryData, SharePublic, Track } from '@/lib/types';
+import { cn, tracksForProject } from '@/lib/format';
+import { openLooks } from '@/lib/customize';
+import { browserSupabase } from '@/lib/supabase/browser';
+import type { Account, LibraryData, SharePublic, Track } from '@/lib/types';
 import { useAudioPlayer } from '@/lib/useAudioPlayer';
 import type { ToastTone, View } from '@/lib/views';
 import { Modal } from './Modal';
-import { Onboarding } from './Onboarding';
+import { Onboarding, type AccountNotice } from './Onboarding';
 import { Player } from './Player';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import type { ProjectFormValues } from './modals/ProjectModal';
-import { ActivityView } from './views/ActivityView';
-import { HomeView } from './views/HomeView';
+import { SocialView } from './views/SocialView';
+import { LogoSpinner } from './Logo';
+import { PortalNav } from './PortalNav';
+import { PageSky } from './views/SpaceBackdrop';
 import { StageView } from './views/StageView';
 import { LibraryView } from './views/LibraryView';
 import { ProjectDetail } from './views/ProjectDetail';
@@ -29,7 +30,6 @@ import { TrashView } from './views/TrashView';
 
 // Panels and dialogs load only when they are needed, so the first screen starts faster.
 const TrackDrawer = dynamic(() => import('./TrackDrawer').then((m) => m.TrackDrawer), { ssr: false });
-const FolderModal = dynamic(() => import('./modals/FolderModal').then((m) => m.FolderModal), { ssr: false });
 const ProjectModal = dynamic(() => import('./modals/ProjectModal').then((m) => m.ProjectModal), { ssr: false });
 const RecordModal = dynamic(() => import('./modals/RecordModal').then((m) => m.RecordModal), { ssr: false });
 const ProfileModal = dynamic(() => import('./modals/ProfileModal').then((m) => m.ProfileModal), { ssr: false });
@@ -37,7 +37,7 @@ const SearchPalette = dynamic(() => import('./modals/SearchPalette').then((m) =>
 const ShareModal = dynamic(() => import('./modals/ShareModal').then((m) => m.ShareModal), { ssr: false });
 const UploadModal = dynamic(() => import('./modals/UploadModal').then((m) => m.UploadModal), { ssr: false });
 
-type ConfirmState = {
+export type ConfirmState = {
   title: string;
   message: string;
   confirmLabel: string;
@@ -48,20 +48,18 @@ type ConfirmState = {
 type ToastItem = { id: string; message: string; tone: ToastTone };
 
 export default function Workspace() {
-  const [library, setData] = useState<LibraryData | null>(null);
-  const [profiles, setProfiles] = useState<Profiles | null>(null);
+  const [data, setData] = useState<LibraryData | null>(null);
+  const [account, setAccount] = useState<Account | null>(null);
+  const [signedOut, setSignedOut] = useState(false);
+  // Set when someone arrives from an account email: to pick a new password, or with a bad link.
+  const [notice, setNotice] = useState<AccountNotice>(null);
   const [entry, setEntry] = useState<'reveal' | 'tour' | 'ready'>('ready');
-  const profile = profiles?.saved.find((p) => p.handle === profiles.active);
-  const data = useMemo(() => library && profile
-    ? { ...library, user: { ...library.user, ...profile } }
-    : library, [library, profile]);
-  const inStudio = !!profile && entry === 'ready';
+  const inStudio = !!data && !signedOut && notice !== 'reset' && entry === 'ready';
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [view, setView] = useState<View>('stage');
   const [projectId, setProjectId] = useState<string | null>(null);
   const [trackId, setTrackId] = useState<string | null>(null);
-  const [folderFilter, setFolderFilter] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [drawerTrackId, setDrawerTrackId] = useState<string | null>(null);
   const [uploadModal, setUploadModal] = useState<{
@@ -69,11 +67,9 @@ export default function Workspace() {
     files?: File[];
     projectId?: string | null;
     folderId?: string | null;
-    discNumber?: number;
   } | null>(null);
   const [recordModal, setRecordModal] = useState<{ projectId?: string | null } | null>(null);
   const [projectModal, setProjectModal] = useState<{ projectId?: string | null; defaultFolderId?: string | null } | null>(null);
-  const [folderModal, setFolderModal] = useState<{ folderId?: string | null } | null>(null);
   const [shareModal, setShareModal] = useState<{ targetType: 'project' | 'track'; targetId: string } | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
@@ -91,21 +87,57 @@ export default function Workspace() {
     }, 3800);
   }, []);
 
+  // Saves the look a moment after the last change, or right away when the page closes.
+  const lookRef = useRef<{ patch: Record<string, unknown>; timer: number } | null>(null);
+  const flushLook = useCallback((closing: boolean) => {
+    const pending = lookRef.current;
+    if (!pending) return;
+    window.clearTimeout(pending.timer);
+    lookRef.current = null;
+    void apiProfile(pending.patch, closing).catch(() => {
+      if (!closing) notify('Your look could not be saved online. It is still saved in this browser.', 'error');
+    });
+  }, [notify]);
+  useEffect(() => {
+    const onHide = () => flushLook(true);
+    window.addEventListener('pagehide', onHide);
+    return () => window.removeEventListener('pagehide', onHide);
+  }, [flushLook]);
+
   const load = useCallback(async () => {
-    setLoading(true);
     setLoadError(null);
     try {
       const next = await apiLibrary();
-      setData(next);
+      setSignedOut(!next);
+      if (!next) return;
+      openLooks(
+        next.account.demo ? null : next.account.id,
+        next.account.look,
+        next.account.demo ? null : (patch) => {
+          if (lookRef.current) window.clearTimeout(lookRef.current.timer);
+          lookRef.current = {
+            patch: { ...lookRef.current?.patch, ...patch },
+            timer: window.setTimeout(() => flushLook(false), 1200),
+          };
+        },
+      );
+      if (!next.account.onboarded) {
+        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        setEntry(reduce ? 'tour' : 'reveal');
+      }
+      setAccount(next.account);
+      setData(next.library);
     } catch (err) {
       setLoadError(errorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [flushLook]);
 
   useEffect(() => {
-    setProfiles(readProfiles());
+    const arrived = new URLSearchParams(window.location.search).get('account');
+    if (arrived === 'reset' || arrived === 'link') setNotice(arrived);
+    if (arrived) window.history.replaceState(null, '', '/');
     void load();
   }, [load]);
 
@@ -118,7 +150,6 @@ export default function Workspace() {
       void import('./modals/UploadModal');
       void import('./modals/RecordModal');
       void import('./modals/ProjectModal');
-      void import('./modals/FolderModal');
       void import('./modals/ProfileModal');
       void import('./modals/ShareModal');
       void import('./modals/SearchPalette');
@@ -127,18 +158,9 @@ export default function Workspace() {
     return () => window.clearTimeout(id);
   }, [inStudio]);
 
-  const enter = ({ name, handle, email }: Profile, signingUp: boolean) => {
-    if (!profiles) return;
-    const saved = profiles.saved.filter((p) => p.handle !== handle);
-    const next = { saved: [...saved, { name, handle, email }], active: handle };
-    if (!saveProfiles(next)) notify('Storage is off. This profile will only last until you reload.', 'error');
-    setProfiles(next);
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    setEntry(signingUp ? (reduce ? 'tour' : 'reveal') : 'ready');
-  };
-
-  // friends' demo tracks are playable too, so tapping one in the galaxy just plays it
-  const tracks = useMemo(() => [...(data?.tracks ?? []), ...FRIEND_TRACKS], [data]);
+  // Other people's songs from the social page. Kept here so they play on after you leave it.
+  const [socialTracks, setSocialTracks] = useState<Track[]>([]);
+  const tracks = useMemo(() => [...(data?.tracks ?? []), ...socialTracks], [data, socialTracks]);
   const player = useAudioPlayer(tracks);
 
   const runAction = useCallback(
@@ -160,16 +182,6 @@ export default function Workspace() {
     setView(next);
     setProjectId(null);
     setTrackId(null);
-    setFolderFilter(null);
-    setMobileNavOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
-
-  const openFolder = useCallback((folderId: string) => {
-    setView('projects');
-    setProjectId(null);
-    setTrackId(null);
-    setFolderFilter(folderId);
     setMobileNavOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -178,7 +190,6 @@ export default function Workspace() {
     setView('project');
     setProjectId(id);
     setTrackId(null);
-    setFolderFilter(null);
     setDrawerTrackId(null);
     setPlayerOpen(false);
     setMobileNavOpen(false);
@@ -196,7 +207,6 @@ export default function Workspace() {
     setView('track');
     setTrackId(id);
     setProjectId(null);
-    setFolderFilter(null);
     setDrawerTrackId(null);
     setPlayerOpen(false);
     setMobileNavOpen(false);
@@ -241,33 +251,16 @@ export default function Workspace() {
 
   // Save an edited profile. Returns an error message, or null when it is saved.
   const saveProfile = useCallback(
-    (values: { name: string; handle: string; email: string; avatar?: string; flair?: string; fx?: string }): string | null => {
-      if (!profiles || !profile) return 'Could not save your profile.';
-      const name = values.name.trim();
-      const email = values.email.trim();
-      const handle = values.handle.trim().replace(/^@+/, '').toLowerCase();
-      if (!name) return 'Add your name.';
-      if (!/^[a-z0-9._-]{2,24}$/.test(handle)) {
-        return 'Use 2 to 24 letters, numbers, dots, dashes or underscores for your handle.';
+    async (values: { name: string; handle: string; avatar?: string }): Promise<string | null> => {
+      try {
+        setData(await apiProfile({ ...values, avatar: values.avatar ?? null }));
+        notify('Profile saved', 'success');
+        return null;
+      } catch (err) {
+        return errorMessage(err);
       }
-      if (!email || !email.includes('@')) return 'Add a valid email.';
-      if (profiles.saved.some((p) => p.handle !== profile.handle && p.handle === handle)) {
-        return 'That handle is already used in this browser.';
-      }
-      const saved: Profile = { name, handle, email };
-      if (values.avatar && values.avatar.startsWith('data:image/')) saved.avatar = values.avatar;
-      if (values.flair && values.flair !== 'none') saved.flair = values.flair;
-      if (values.fx && values.fx !== 'none') saved.fx = values.fx;
-      const next: Profiles = {
-        saved: profiles.saved.map((p) => (p.handle === profile.handle ? saved : p)),
-        active: handle,
-      };
-      if (!saveProfiles(next)) return 'Could not save your profile in this browser.';
-      setProfiles(next);
-      notify('Profile saved', 'success');
-      return null;
     },
-    [profiles, profile, notify],
+    [notify],
   );
 
   // Pinning keeps a track or project at the top of lists. It never changes the item itself.
@@ -287,53 +280,6 @@ export default function Workspace() {
       void runAction('togglePinProject', { projectId }, project?.pinned ? 'Unpinned' : 'Pinned to the top');
     },
     [data, runAction],
-  );
-
-  // Spend star points to unlock a locked look early.
-  const buyUnlock = useCallback(
-    (milestoneId: string) => {
-      void runAction('buyUnlock', { milestoneId }, 'Unlocked with star points');
-    },
-    [runAction],
-  );
-
-  // Spend star points on a star shop effect.
-  const buyStarItem = useCallback(
-    (itemId: string) => {
-      void runAction('buyStarItem', { itemId }, 'Unlocked from the star shop');
-    },
-    [runAction],
-  );
-
-  // Save a cover flair for one song or one album.
-  const setFlair = useCallback(
-    (targetType: 'track' | 'project', id: string, flair: string) => {
-      void runAction('setFlair', { targetType, id, flair }, flair === 'none' ? 'Flair removed' : 'Flair updated');
-    },
-    [runAction],
-  );
-
-  // Send a friend a flair and/or reward with star points.
-  const giftFriend = useCallback(
-    (friendId: string, gift: { flair?: string; fx?: string }) => {
-      const friend = FRIENDS.find((f) => f.id === friendId);
-      void runAction('giftFlair', { friendId, ...gift }, friend ? `Gift sent to ${friend.name}` : 'Gift sent');
-    },
-    [runAction],
-  );
-
-  // Admin menu: testing goodies that fill in stats or unlock looks.
-  const adminAction = useCallback(
-    (mode: string) => {
-      const notes: Record<string, string> = {
-        points: 'Added 1,000 star points',
-        plays: 'Plays and listeners added',
-        max: 'Every song maxed out',
-        unlock: 'Every look unlocked',
-      };
-      void runAction('admin', { mode }, notes[mode] ?? 'Done');
-    },
-    [runAction],
   );
 
   const shareTrack = useCallback((trackId: string) => {
@@ -415,49 +361,13 @@ export default function Workspace() {
           const next = await runAction('deleteProject', { projectId: id }, 'Project deleted');
           if (next) {
             setProjectId(null);
-            setView('projects');
+            setView('library');
           }
         },
       });
     },
     [data, runAction],
   );
-
-  const requestDeleteFolder = useCallback(
-    (folder: Folder) => {
-      setConfirm({
-        title: `Delete folder “${folder.name}”?`,
-        message: 'Projects inside will stay in your library, just without a folder.',
-        confirmLabel: 'Delete folder',
-        tone: 'danger',
-        action: async () => {
-          const next = await runAction('deleteFolder', { folderId: folder.id }, 'Folder deleted');
-          if (next) setFolderFilter(null);
-        },
-      });
-    },
-    [runAction],
-  );
-
-  const requestResetDemo = useCallback(() => {
-    setConfirm({
-      title: 'Reset the demo library?',
-      message: 'This restores the original demo tracks, projects, notes, and share links. Anything you added or changed will be removed.',
-      confirmLabel: 'Reset library',
-      tone: 'danger',
-      action: async () => {
-        const next = await apiAction('resetDemo');
-        setData(next);
-        setView('home');
-        setProjectId(null);
-        setTrackId(null);
-        setFolderFilter(null);
-        setDrawerTrackId(null);
-        setPlayerOpen(false);
-        notify('Demo library restored', 'success');
-      },
-    });
-  }, [notify]);
 
   const handleSaveProject = useCallback(
     async (values: ProjectFormValues, existingId?: string): Promise<boolean> => {
@@ -476,44 +386,37 @@ export default function Workspace() {
     [notify],
   );
 
-  const handleSaveFolder = useCallback(
-    async (name: string, folderId?: string): Promise<boolean> => {
-      try {
-        const next = folderId
-          ? await apiAction('updateFolder', { folderId, name })
-          : await apiAction('createFolder', { name });
-        setData(next);
-        notify(folderId ? 'Folder renamed' : `Folder “${name}” created`, 'success');
-        return true;
-      } catch (err) {
-        notify(errorMessage(err), 'error');
-        return false;
-      }
-    },
-    [notify],
-  );
-
   // Stable callbacks for the views. The player ticks a few times a second while music plays;
   // these keep the memoized views from re-rendering when nothing on screen changed.
-  const onTourChange = useCallback((active: boolean) => setEntry(active ? 'tour' : 'ready'), []);
-  const onLogOut = useCallback(() => {
-    if (!profiles) return;
-    if (!saveProfiles({ ...profiles, active: null }) && readProfiles().active) {
-      notify('Could not save your logout in this browser.', 'error');
-      return;
+  const onTourChange = useCallback((active: boolean) => {
+    setEntry(active ? 'tour' : 'ready');
+    // Remember that the welcome tour was seen, so it never plays again on another device.
+    if (!active && account && !account.onboarded) {
+      setAccount({ ...account, onboarded: true });
+      void apiProfile({ onboarded: true }).catch(() => undefined);
     }
-    window.location.reload();
-  }, [profiles, notify]);
+  }, [account]);
+  const onLogOut = useCallback(async () => {
+    try {
+      if (account && !account.demo) {
+        const { error } = await browserSupabase().auth.signOut({ scope: 'local' });
+        if (error) throw error;
+      }
+      await apiDemo(false);
+      window.location.assign('/');
+    } catch (err) {
+      notify(errorMessage(err), 'error');
+    }
+  }, [account, notify]);
   const addTrackFromStage = useCallback(() => setUploadModal({ key: Date.now() }), []);
-  const openRecordModal = useCallback(() => setRecordModal({}), []);
   const openNewProject = useCallback((defaultFolderId?: string | null) => {
     setProjectModal({ defaultFolderId: defaultFolderId && defaultFolderId !== 'none' ? defaultFolderId : null });
   }, []);
   const newProjectFromHome = useCallback(() => openNewProject(null), [openNewProject]);
   const editProject = useCallback((pid: string) => setProjectModal({ projectId: pid }), []);
-  const goLibrary = useCallback(() => navigate('library'), [navigate]);
+  const goSocial = useCallback(() => navigate('social'), [navigate]);
+  const openTrash = useCallback(() => navigate('trash'), [navigate]);
   const openShareLinks = useCallback(() => navigate('shares'), [navigate]);
-  const openNewFolder = useCallback(() => setFolderModal({}), []);
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
   const openMobileNav = useCallback(() => setMobileNavOpen(true), []);
   const openSearchPalette = useCallback(() => setSearchOpen(true), []);
@@ -540,13 +443,13 @@ export default function Workspace() {
   );
   const backToProjects = useCallback(() => {
     setProjectId(null);
-    setView('projects');
+    setView('library');
   }, []);
   const uploadToProject = useCallback(
-    (discNumber?: number) => {
+    () => {
       if (!projectId || !data) return;
       const project = data.projects.find((p) => p.id === projectId && !p.deletedAt);
-      setUploadModal({ key: Date.now(), projectId, folderId: project?.folderId ?? null, discNumber });
+      setUploadModal({ key: Date.now(), projectId, folderId: project?.folderId ?? null });
     },
     [data, projectId],
   );
@@ -559,13 +462,6 @@ export default function Workspace() {
   const deleteActiveProject = useCallback(() => {
     if (projectId) requestDeleteProject(projectId);
   }, [projectId, requestDeleteProject]);
-  const addDiscToActiveProject = useCallback(async () => {
-    if (!projectId || !data) return null;
-    const project = data.projects.find((p) => p.id === projectId && !p.deletedAt);
-    const nextDisc = project ? projectDiscCount(project, data.tracks) + 1 : 1;
-    return runAction('addDisc', { projectId }, `Disc ${nextDisc} added`);
-  }, [data, projectId, runAction]);
-
   const executeConfirm = async () => {
     if (!confirm || confirmBusy) return;
     setConfirmBusy(true);
@@ -640,7 +536,6 @@ export default function Workspace() {
         key: Date.now(),
         files,
         projectId: view === 'project' ? projectId : null,
-        folderId: view === 'projects' && folderFilter !== 'none' ? folderFilter : null,
       });
     };
 
@@ -654,17 +549,31 @@ export default function Workspace() {
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
     };
-  }, [view, projectId, folderFilter, inStudio]);
+  }, [view, projectId, inStudio]);
 
-  if (loading || !profiles) {
+  if (loading) {
     return (
       <div className="stage entry-loading" role="status" aria-label="Opening orbit">
-        <Loader2 size={20} className="spin" />
+        <LogoSpinner />
       </div>
     );
   }
 
-  if (!data || !library) {
+  if (signedOut || (data && notice === 'reset')) {
+    return (
+      <Onboarding
+        arriving={false}
+        notice={notice}
+        onEnter={async () => {
+          setNotice(null);
+          await load();
+        }}
+        onFinish={() => undefined}
+      />
+    );
+  }
+
+  if (!data) {
     return (
       <div className="boot-screen">
         <span className="boot-error-icon">
@@ -685,33 +594,26 @@ export default function Workspace() {
   const activeTrackProject = activeTrack?.projectId
     ? activeProjects.find((p) => p.id === activeTrack.projectId) ?? null
     : null;
-  const activeFolder = folderFilter && folderFilter !== 'none' ? data.folders.find((f) => f.id === folderFilter) ?? null : null;
   // The track page is a full screen on the night sky, like the home screen: no sidebar or top bar.
   const isTrackPage = view === 'track' && !!activeTrack;
+  const isNightPage = view === 'stage' || view === 'social' || isTrackPage;
   // Where the track page's back button leads, and what it says.
   let trackBackLabel = 'Your orbit';
   if (trackFrom.view === 'project') trackBackLabel = activeTrackProject?.title ?? 'Library';
-  else if (trackFrom.view === 'library' || trackFrom.view === 'starred' || trackFrom.view === 'projects') trackBackLabel = 'Library';
-  else if (trackFrom.view === 'home') trackBackLabel = 'Home';
-  else if (trackFrom.view === 'activity') trackBackLabel = 'Activity';
+  else if (trackFrom.view === 'library') trackBackLabel = 'Library';
+  else if (trackFrom.view === 'social') trackBackLabel = 'Social';
   else if (trackFrom.view === 'shares') trackBackLabel = 'Shared';
   else if (trackFrom.view === 'trash') trackBackLabel = 'Trash';
   const drawerTrack = drawerTrackId ? data.tracks.find((t) => t.id === drawerTrackId && !t.deletedAt) ?? null : null;
-  const unreadCount = data.activity.filter((a) => !a.read).length;
 
-  let sectionLabel = 'Home';
-  if (view === 'library') sectionLabel = 'Library';
-  else if (view === 'projects') sectionLabel = 'Library';
-  else if (view === 'project') sectionLabel = activeProject?.title ?? 'Project';
+  let sectionLabel = 'Library';
+  if (view === 'project') sectionLabel = activeProject?.title ?? 'Project';
   else if (view === 'track') sectionLabel = activeTrack?.title ?? 'Track';
-  else if (view === 'activity') sectionLabel = 'Activity';
-  else if (view === 'starred') sectionLabel = 'Starred';
   else if (view === 'shares') sectionLabel = 'Shared';
   else if (view === 'trash') sectionLabel = 'Trash';
 
   const libraryNode = (
     <LibraryView
-        mode={view === 'starred' ? 'starred' : 'library'}
         data={data}
         currentId={player.currentId}
         isPlaying={player.isPlaying}
@@ -722,8 +624,7 @@ export default function Workspace() {
         onOpenSettings={openTrackSettings}
         onShareTrack={shareTrack}
         onUpload={addTrackFromStage}
-        onRecord={openRecordModal}
-        onGoLibrary={goLibrary}
+        onOpenTrash={openTrash}
         onOpenProject={openProject}
         onPlayProject={playProject}
         onShareProject={shareProject}
@@ -743,39 +644,33 @@ export default function Workspace() {
         onLogOut={onLogOut}
         currentId={player.currentId}
         isPlaying={player.isPlaying}
+        playingTrack={player.currentTrack}
+        getPlayTime={player.getTime}
         onAddTrack={addTrackFromStage}
+        onOpenSocial={goSocial}
         onOpenTrack={openTrack}
         onPlayTrack={handlePlayTrack}
         onEditProfile={openProfile}
-        onGift={giftFriend}
-        onBuyUnlock={buyUnlock}
-        onBuyStar={buyStarItem}
-        onAdmin={adminAction}
-        onResetDemo={requestResetDemo}
       />
     );
-  } else if (view === 'home') {
+  } else if (view === 'social') {
     viewNode = (
-      <HomeView
+      <SocialView
         data={data}
         currentId={player.currentId}
         isPlaying={player.isPlaying}
         onPlayTrack={handlePlayTrack}
-        onTogglePinTrack={togglePinTrack}
-        onTogglePinProject={togglePinProject}
-        onOpenTrack={openTrack}
-        onOpenSettings={openTrackSettings}
-        onShareTrack={shareTrack}
-        onShareProject={shareProject}
-        onOpenProject={openProject}
+        onTracks={setSocialTracks}
+        onLibraryChange={setData}
         onNavigate={navigate}
-        onUpload={uploadForProject}
-        onCreateProject={newProjectFromHome}
-        onRecord={openRecordModal}
+        onOpenTrack={openTrack}
+        onAddTrack={addTrackFromStage}
+        onEditProfile={openProfile}
+        onLogOut={onLogOut}
+        onConfirm={setConfirm}
+        onNotify={notify}
       />
     );
-  } else if (view === 'library' || view === 'starred' || view === 'projects') {
-    viewNode = libraryNode;
   } else if (view === 'project' && activeProject) {
     viewNode = (
       <ProjectDetail
@@ -793,11 +688,9 @@ export default function Workspace() {
         onShareTrack={shareTrack}
         onShareProject={shareActiveProject}
         onUpload={uploadToProject}
-        onAddDisc={addDiscToActiveProject}
         onEditProject={editActiveProject}
         onDeleteProject={deleteActiveProject}
         onOpenShareLinks={openShareLinks}
-        onSetFlair={setFlair}
       />
     );
   } else if (view === 'track' && activeTrack) {
@@ -819,34 +712,19 @@ export default function Workspace() {
         onShareTrack={shareTrack}
         onOpenProject={openProject}
         onAddTracks={uploadForProject}
-        onSetFlair={setFlair}
-      />
-    );
-  } else if (view === 'activity') {
-    viewNode = (
-      <ActivityView
-        data={data}
-        onMarkAllRead={() => void runAction('markActivityRead', {}, 'All caught up')}
-        onOpenTrack={openTrack}
-        onOpenProject={openProject}
-        onGoShareLinks={() => navigate('shares')}
       />
     );
   } else if (view === 'shares') {
     viewNode = (
       <SharesView
         data={data}
-        currentId={player.currentId}
-        isPlaying={player.isPlaying}
-        onPlayTrack={handlePlayTrack}
-        onOpenTrack={openTrack}
         onCopy={(text, message) => void copyText(text, message)}
         onOpenSettings={(targetType, targetId) => setShareModal({ targetType, targetId })}
         onUpdateShare={(share, patch, message) => {
           void runAction('updateShare', { shareId: share.id, patch }, message);
         }}
         onDeleteShare={requestDeleteShare}
-        onGoProjects={() => navigate('projects')}
+        onGoProjects={() => navigate('library')}
       />
     );
   } else if (view === 'trash') {
@@ -863,31 +741,20 @@ export default function Workspace() {
   }
 
   return (
-    <div className={cn('app-shell', (view === 'stage' || isTrackPage) && 'has-stage')}>
-      {(!profile || entry === 'reveal') && (
-        <Onboarding
-          saved={profiles.saved}
-          demo={library.user}
-          arriving={entry === 'reveal'}
-          onEnter={enter}
-          onFinish={() => setEntry('tour')}
-        />
+    <div className={cn('app-shell', isNightPage && 'has-stage')}>
+      {entry === 'reveal' && (
+        <Onboarding arriving notice={null} onEnter={load} onFinish={() => setEntry('tour')} />
       )}
-      {view !== 'stage' && !isTrackPage && <Sidebar
+      {!isNightPage && <PageSky />}
+      {!isNightPage && <Sidebar
         data={data}
         view={view}
-        folderFilter={folderFilter}
         open={mobileNavOpen}
         onNavigate={navigate}
         onOpenProject={openProject}
-        onOpenFolder={openFolder}
-        onNewFolder={openNewFolder}
-        onUpload={uploadForCurrentView}
-        onOpenShareLinks={openShareLinks}
-        onResetDemo={requestResetDemo}
         onClose={closeMobileNav}
       />}
-      {mobileNavOpen && view !== 'stage' && !isTrackPage && (
+      {mobileNavOpen && !isNightPage && (
         <button
           type="button"
           className="sidebar-scrim"
@@ -896,18 +763,18 @@ export default function Workspace() {
         />
       )}
 
-      {view === 'stage' && profile && viewNode}
-      {isTrackPage && profile && viewNode}
+      {isNightPage && viewNode}
 
-      {view !== 'stage' && !isTrackPage && <div className="app-main">
+      {!isNightPage && <div className="app-main">
+        <div className="portal-head">
+          <PortalNav current="library" onNavigate={navigate} onEditProfile={openProfile} onLogOut={onLogOut} />
+        </div>
         <Topbar
           sectionLabel={sectionLabel}
-          unreadCount={unreadCount}
           onMenu={openMobileNav}
           onOpenSearch={openSearchPalette}
           onUpload={uploadForCurrentView}
           onRecord={recordForCurrentView}
-          onOpenActivity={() => navigate('activity')}
         />
         <main className="app-content">
           <div
@@ -917,9 +784,7 @@ export default function Workspace() {
                 ? `project-${activeProject?.id ?? 'none'}`
                 : view === 'track'
                   ? `track-${activeTrack?.id ?? 'none'}`
-                  : view === 'projects'
-                    ? `projects-${folderFilter ?? 'all'}`
-                    : view
+                  : view
             }
           >
             {viewNode}
@@ -965,7 +830,6 @@ export default function Workspace() {
           initialFiles={uploadModal.files}
           projectId={uploadModal.projectId}
           folderId={uploadModal.folderId}
-          discNumber={uploadModal.discNumber}
           onClose={() => setUploadModal(null)}
           onComplete={(next, message) => {
             setData(next);
@@ -998,20 +862,11 @@ export default function Workspace() {
         />
       )}
 
-      {profileOpen && profile && (
+      {profileOpen && (
         <ProfileModal
-          profile={profile}
-          stats={libraryStats(data)}
+          profile={data.user}
           onClose={() => setProfileOpen(false)}
           onSave={saveProfile}
-        />
-      )}
-
-      {folderModal && (
-        <FolderModal
-          folder={folderModal.folderId ? data.folders.find((f) => f.id === folderModal.folderId) ?? null : null}
-          onClose={() => setFolderModal(null)}
-          onSave={handleSaveFolder}
         />
       )}
 
@@ -1037,7 +892,7 @@ export default function Workspace() {
           onOpenProject={openProject}
           onOpenTrack={openTrack}
           onPlayTrack={(id) => player.playTrack(id, [id])}
-          onOpenFolder={openFolder}
+          onOpenFolder={() => navigate('library')}
           onUpload={() => setUploadModal({ key: Date.now() })}
           onRecord={() => setRecordModal({})}
           onNewProject={() => openNewProject(null)}

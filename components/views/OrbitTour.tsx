@@ -15,10 +15,6 @@ const copy = {
     title: 'Share a work in progress',
     body: 'Open a track to add notes or save a new version. Choose Share to make a listening link.',
   },
-  friends: {
-    title: 'Visit a friend’s orbit',
-    body: 'Zoom out to find friends. Tap their sun to fly over, then tap a cover to hear what they’re making.',
-  },
   home: {
     title: 'Back in your orbit',
     body: <>Drag to look around. Pinch or scroll to zoom. Tap <LocateFixed size={16} aria-label="Back to centre" /> to fly home anytime.</>,

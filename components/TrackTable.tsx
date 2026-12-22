@@ -102,7 +102,6 @@ export function TrackTable({
 
               <span className="track-cover-wrap">
                 <img className="track-cover" src={track.artwork} alt="" loading="lazy" />
-                {track.flair ? <span className="cover-flair" data-flair={track.flair} aria-hidden="true" /> : null}
               </span>
 
               <div className="track-main">

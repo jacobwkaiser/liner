@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUpDown, ChevronDown, Pin, Plus, Search, Star, Upload, X } from 'lucide-react';
+import { ArrowUpDown, ChevronDown, Pin, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
 import { formatLongDuration, pluralize, sumDuration, tracksForProject } from '@/lib/format';
 import type { LibraryData, Track } from '@/lib/types';
@@ -8,7 +8,6 @@ import { ProjectCard } from '../ProjectCard';
 import { TrackTable } from '../TrackTable';
 
 type LibraryViewProps = {
-  mode: 'library' | 'starred';
   data: LibraryData;
   currentId: string | null;
   isPlaying: boolean;
@@ -19,8 +18,7 @@ type LibraryViewProps = {
   onOpenSettings: (trackId: string) => void;
   onShareTrack: (trackId: string) => void;
   onUpload: () => void;
-  onRecord: () => void;
-  onGoLibrary: () => void;
+  onOpenTrash: () => void;
   onOpenProject: (projectId: string) => void;
   onPlayProject: (projectId: string, tracks: Track[]) => void;
   onShareProject: (projectId: string) => void;
@@ -31,7 +29,6 @@ type LibraryViewProps = {
 type SortKey = 'recent' | 'added' | 'title' | 'plays' | 'duration';
 
 export const LibraryView = memo(function LibraryView({
-  mode,
   data,
   currentId,
   isPlaying,
@@ -42,7 +39,7 @@ export const LibraryView = memo(function LibraryView({
   onOpenSettings,
   onShareTrack,
   onUpload,
-  onGoLibrary,
+  onOpenTrash,
   onOpenProject,
   onPlayProject,
   onShareProject,
@@ -53,11 +50,8 @@ export const LibraryView = memo(function LibraryView({
   const [projectFilter, setProjectFilter] = useState<string>('all');
   const [sort, setSort] = useState<SortKey>('recent');
 
-  const baseTracks = useMemo(() => {
-    const active = data.tracks.filter((t) => !t.deletedAt);
-    // The Rated view holds the tracks you gave your own stars to.
-    return mode === 'starred' ? active.filter((t) => (t.rating ?? 0) > 0) : active;
-  }, [data.tracks, mode]);
+  const baseTracks = useMemo(() => data.tracks.filter((t) => !t.deletedAt), [data.tracks]);
+  const trashCount = data.tracks.length - baseTracks.length;
 
   const projectsById = useMemo(
     () => new Map(data.projects.filter((p) => !p.deletedAt).map((p) => [p.id, p.title])),
@@ -99,7 +93,6 @@ export const LibraryView = memo(function LibraryView({
     return sorted;
   }, [baseTracks, projectFilter, projectsById, query, sort]);
 
-  const isFiltered = query.trim() !== '' || projectFilter !== 'all' || sort !== 'recent';
   const activeProjects = useMemo(
     () =>
       data.projects
@@ -126,14 +119,17 @@ export const LibraryView = memo(function LibraryView({
     <div className="view library-view">
       <header className="page-head">
         <div>
-          <h1>{mode === 'starred' ? 'Rated' : 'Library'}</h1>
+          <h1>Library</h1>
           <p className="page-lede">
             {pluralize(baseTracks.length, 'track')} · {formatLongDuration(sumDuration(baseTracks))}
           </p>
         </div>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenTrash} title="Songs you deleted. You can restore them here.">
+          <Trash2 size={15} /> Trash{trashCount > 0 ? ` (${trashCount})` : ''}
+        </button>
       </header>
 
-      {mode === 'library' && showPinned && (pinnedTracks.length > 0 || pinnedProjects.length > 0) && (
+      {showPinned && (pinnedTracks.length > 0 || pinnedProjects.length > 0) && (
         <section className="library-section library-pinned" aria-label="Pinned">
           <div className="section-head">
             <h2 className="library-pinned-title">
@@ -180,41 +176,39 @@ export const LibraryView = memo(function LibraryView({
         </section>
       )}
 
-      {mode === 'library' && (
-        <section className="library-section" aria-label="Projects">
-          <div className="section-head">
-            <h2>Projects</h2>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={onNewProject}>
-              <Plus size={15} /> New project
-            </button>
+      <section className="library-section" aria-label="Projects">
+        <div className="section-head">
+          <h2>Projects</h2>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onNewProject}>
+            <Plus size={15} /> New project
+          </button>
+        </div>
+        {activeProjects.length > 0 ? (
+          <div className="project-grid">
+            {activeProjects.map((project) => {
+              const tracks = tracksForProject(data.tracks, project.id);
+              return (
+                <ProjectCard
+                  key={project.id}
+                  project={project}
+                  tracks={tracks}
+                  folderName={null}
+                  onOpen={() => onOpenProject(project.id)}
+                  onPlayAll={() => onPlayProject(project.id, tracks)}
+                  onShare={() => onShareProject(project.id)}
+                  onEdit={() => onEditProject(project.id)}
+                  onTogglePin={() => onTogglePinProject(project.id)}
+                />
+              );
+            })}
           </div>
-          {activeProjects.length > 0 ? (
-            <div className="project-grid">
-              {activeProjects.map((project) => {
-                const tracks = tracksForProject(data.tracks, project.id);
-                return (
-                  <ProjectCard
-                    key={project.id}
-                    project={project}
-                    tracks={tracks}
-                    folderName={null}
-                    onOpen={() => onOpenProject(project.id)}
-                    onPlayAll={() => onPlayProject(project.id, tracks)}
-                    onShare={() => onShareProject(project.id)}
-                    onEdit={() => onEditProject(project.id)}
-                    onTogglePin={() => onTogglePinProject(project.id)}
-                  />
-                );
-              })}
-            </div>
-          ) : (
-            <p className="muted">No projects yet. Group tracks into one when you are ready.</p>
-          )}
-          <div className="section-head library-tracks-head">
-            <h2>Tracks</h2>
-          </div>
-        </section>
-      )}
+        ) : (
+          <p className="muted">No projects yet. Group tracks into one when you are ready.</p>
+        )}
+        <div className="section-head library-tracks-head">
+          <h2>Tracks</h2>
+        </div>
+      </section>
 
       <div className="library-toolbar">
         <label className="filter-search">
@@ -266,18 +260,7 @@ export const LibraryView = memo(function LibraryView({
         showHeader
         className="card-table"
         empty={
-          baseTracks.length === 0 && mode === 'starred' ? (
-            <div className="empty-panel">
-              <span className="empty-icon">
-                <Star size={26} />
-              </span>
-              <h2>Nothing rated yet.</h2>
-              <p>Give a track 1 to 5 stars on its page or in the player to keep it here.</p>
-              <button type="button" className="btn btn-primary" onClick={onGoLibrary}>
-                Open your library
-              </button>
-            </div>
-          ) : baseTracks.length === 0 ? (
+          baseTracks.length === 0 ? (
             <div className="empty-panel">
               <span className="empty-icon">
                 <Upload size={26} />

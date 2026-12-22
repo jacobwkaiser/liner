@@ -7,11 +7,11 @@ import { apiAction, apiUpload, errorMessage } from '@/lib/client';
 import {
   ACCEPTED_AUDIO,
   MAX_UPLOAD_BYTES,
+  MAX_UPLOAD_MB,
   cn,
   formatBytes,
   formatDuration,
   isAudioFile,
-  projectDiscCount,
   titleFromFilename,
 } from '@/lib/format';
 import type { LibraryData } from '@/lib/types';
@@ -39,7 +39,6 @@ type UploadModalProps = {
   initialFiles?: File[];
   projectId?: string | null;
   folderId?: string | null;
-  discNumber?: number;
   onClose: () => void;
   onComplete: (next: LibraryData, message: string) => void;
 };
@@ -49,7 +48,6 @@ export function UploadModal({
   initialFiles,
   projectId: initialProjectId,
   folderId: initialFolderId,
-  discNumber: initialDiscNumber,
   onClose,
   onComplete,
 }: UploadModalProps) {
@@ -59,9 +57,6 @@ export function UploadModal({
   const [folderId, setFolderId] = useState(initialFolderId ?? initialProject?.folderId ?? '');
   const [newProjectName, setNewProjectName] = useState('');
   const [newFolderName, setNewFolderName] = useState('');
-  const [discNumber, setDiscNumber] = useState(
-    initialProject && initialDiscNumber && initialDiscNumber >= 1 ? Math.round(initialDiscNumber) : 1,
-  );
   const [items, setItems] = useState<UploadItem[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -84,7 +79,7 @@ export function UploadModal({
         return;
       }
       if (file.size > MAX_UPLOAD_BYTES) {
-        rejected.push(`${file.name} (over 150 MB)`);
+        rejected.push(`${file.name} (over ${MAX_UPLOAD_MB} MB)`);
         return;
       }
       counterRef.current += 1;
@@ -200,15 +195,11 @@ export function UploadModal({
 
   const handleProjectChange = (value: string) => {
     setProjectId(value);
-    setDiscNumber(1);
     if (value === NEW_PROJECT) return;
     const project = activeProjects.find((p) => p.id === value);
     if (project) setFolderId(project.folderId ?? '');
   };
 
-  const selectedProject = activeProjects.find((p) => p.id === projectId) ?? null;
-  const discCount = selectedProject ? projectDiscCount(selectedProject, data.tracks) : 1;
-  const discMax = selectedProject ? Math.max(discCount, discNumber) : 1;
 
   const handleUpload = async () => {
     if (!canUpload) return;
@@ -230,7 +221,6 @@ export function UploadModal({
     try {
       let targetProjectId = projectId;
       let targetFolderId = folderId;
-      let targetDisc = discNumber;
       if (makingFolder) {
         const known = new Set(data.folders.map((f) => f.id));
         const afterFolder = await apiAction('createFolder', { name: folderName });
@@ -247,7 +237,6 @@ export function UploadModal({
         const createdProject = afterProject.projects.find((p) => !known.has(p.id));
         if (!createdProject) throw new Error('Could not create the project. Try again.');
         targetProjectId = createdProject.id;
-        targetDisc = 1;
       }
       const form = new FormData();
       items.forEach((item) => form.append('files', item.file, item.file.name));
@@ -266,7 +255,6 @@ export function UploadModal({
       );
       form.append('projectId', targetProjectId);
       form.append('folderId', targetFolderId === NEW_FOLDER ? '' : targetFolderId);
-      form.append('discNumber', String(targetProjectId ? targetDisc : 1));
       const next = await apiUpload(form, (pct) => setProgress(pct));
       const targetTitle = makingProject
         ? projectTitle
@@ -503,23 +491,6 @@ export function UploadModal({
             />
           )}
         </label>
-        {selectedProject && discCount > 1 ? (
-          <label className="field">
-            <span className="field-label">Disc</span>
-            <select
-              value={discNumber}
-              onChange={(e) => setDiscNumber(Number(e.target.value))}
-              disabled={uploading}
-            >
-              {Array.from({ length: discMax }, (_, i) => i + 1).map((n) => (
-                <option key={n} value={n}>
-                  Disc {n}
-                </option>
-              ))}
-            </select>
-            <span className="field-hint">Add another disc on the project page.</span>
-          </label>
-        ) : null}
       </div>
 
     </Modal>

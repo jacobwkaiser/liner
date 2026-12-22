@@ -20,9 +20,6 @@ export function useAudioPlayer(tracks: Track[]) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolumeState] = useState(0.8);
-  const [speed, setSpeedState] = useState(1);
-  const [pitch, setPitchState] = useState(0);
-  const [varispeed, setVarispeedState] = useState(false);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>('off');
   const [shuffle, setShuffle] = useState(false);
   const [loopA, setLoopA] = useState<number | null>(null);
@@ -46,12 +43,6 @@ export function useAudioPlayer(tracks: Track[]) {
   durationRef.current = duration;
   const volumeRef = useRef(volume);
   volumeRef.current = volume;
-  const speedRef = useRef(speed);
-  speedRef.current = speed;
-  const pitchRef = useRef(pitch);
-  pitchRef.current = pitch;
-  const varispeedRef = useRef(varispeed);
-  varispeedRef.current = varispeed;
   const repeatRef = useRef(repeatMode);
   repeatRef.current = repeatMode;
   const shuffleRef = useRef(shuffle);
@@ -61,22 +52,6 @@ export function useAudioPlayer(tracks: Track[]) {
   const loopBRef = useRef(loopB);
   loopBRef.current = loopB;
   const autoplayRef = useRef(false);
-
-  const applyRate = useCallback(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    const rate = clamp(speedRef.current * Math.pow(2, pitchRef.current / 12), 0.25, 4);
-    audio.playbackRate = rate;
-    // Varispeed lets pitch follow speed like a record. With it off, speed alone keeps the pitch.
-    const preserve = pitchRef.current === 0 && !varispeedRef.current;
-    try {
-      audio.preservesPitch = preserve;
-      (audio as HTMLAudioElement & { webkitPreservesPitch?: boolean; mozPreservesPitch?: boolean }).webkitPreservesPitch = preserve;
-      (audio as HTMLAudioElement & { webkitPreservesPitch?: boolean; mozPreservesPitch?: boolean }).mozPreservesPitch = preserve;
-    } catch {
-      /* older browsers ignore pitch preservation */
-    }
-  }, []);
 
   const advanceRef = useRef<(dir: 1 | -1, auto?: boolean) => void>(() => {});
 
@@ -145,7 +120,6 @@ export function useAudioPlayer(tracks: Track[]) {
       audio.dataset.trackId = currentTrack.id;
       audio.dataset.audioUrl = currentTrack.audioUrl;
       audio.load();
-      applyRate();
       setCurrentTime(0);
       setDuration(currentTrack.duration || 0);
       setLoopA(null);
@@ -166,15 +140,10 @@ export function useAudioPlayer(tracks: Track[]) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTrack?.id, currentTrack?.audioUrl]);
 
-  // Apply volume and tape-style speed / pitch.
   useEffect(() => {
     const audio = audioRef.current;
     if (audio) audio.volume = volume;
   }, [volume, audioEl]);
-
-  useEffect(() => {
-    applyRate();
-  }, [speed, pitch, varispeed, applyRate, currentTrack?.audioUrl, audioEl]);
 
   // Audio element events.
   useEffect(() => {
@@ -326,18 +295,6 @@ export function useAudioPlayer(tracks: Track[]) {
     if (audioRef.current) audioRef.current.volume = next;
   }, []);
 
-  const changeSpeed = useCallback((value: number) => {
-    setSpeedState(clamp(Math.round(value * 100) / 100, 0.5, 2));
-  }, []);
-
-  const changePitch = useCallback((value: number) => {
-    setPitchState(clamp(Math.round(value), -12, 12));
-  }, []);
-
-  const changeVarispeed = useCallback((on: boolean) => {
-    setVarispeedState(on);
-  }, []);
-
   const cycleRepeat = useCallback(() => {
     setRepeatMode((m) => (m === 'off' ? 'all' : m === 'all' ? 'one' : 'off'));
   }, []);
@@ -370,13 +327,10 @@ export function useAudioPlayer(tracks: Track[]) {
     setLoopB(null);
   }, []);
 
-  const resetSpeed = useCallback(() => {
-    setSpeedState(1);
-    setPitchState(0);
-    setVarispeedState(false);
-  }, []);
-
   const clearError = useCallback(() => setError(null), []);
+
+  /** The exact playing time right now, for things that draw every frame. Never causes a re-render. */
+  const getTime = useCallback(() => audioRef.current?.currentTime ?? 0, []);
 
   return {
     audioRef: setAudioRef,
@@ -388,9 +342,6 @@ export function useAudioPlayer(tracks: Track[]) {
     currentTime,
     duration,
     volume,
-    speed,
-    pitch,
-    varispeed,
     repeatMode,
     shuffle,
     loopA,
@@ -402,16 +353,13 @@ export function useAudioPlayer(tracks: Track[]) {
     prev,
     seek,
     setVolume: changeVolume,
-    setSpeed: changeSpeed,
-    setPitch: changePitch,
-    setVarispeed: changeVarispeed,
     cycleRepeat,
     toggleShuffle,
     markLoopA,
     markLoopB,
     clearLoop,
-    resetSpeed,
     clearError,
+    getTime,
   };
 }
 

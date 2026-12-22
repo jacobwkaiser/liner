@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { SharePageClient } from '@/components/SharePageClient';
-import { publicOwner, buildSharePayload } from '@/lib/share';
-import { findShare, readDb } from '@/lib/store';
+import { openShare } from '@/lib/shareAccess';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,19 +9,15 @@ type PageProps = { params: Promise<{ token: string }> };
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { token } = await params;
   try {
-    const db = await readDb();
-    const share = findShare(db, token);
-    if (!share || !share.active) {
-      return { title: 'Link unavailable — orbit' };
-    }
-    if (share.passwordHash) {
+    const opened = await openShare(token);
+    if (opened.status === 'missing') return { title: 'Link unavailable — orbit' };
+    if (opened.status !== 'ok') {
       return {
         title: 'Private listening room — orbit',
         description: 'This link is protected with a password on orbit.',
       };
     }
-    const payload = buildSharePayload(db, share, publicOwner(db.user));
-    if (!payload) return { title: 'Link unavailable — orbit' };
+    const { payload } = opened;
     const title = `${payload.project.title} · shared by ${payload.owner.name} — orbit`;
     const description =
       payload.project.description || `Listen to ${payload.project.title} on orbit, a quiet home for music.`;

@@ -1,4 +1,4 @@
-export type TourStop = 'sun' | 'play' | 'share' | 'friends' | 'home';
+export type TourStop = 'sun' | 'play' | 'share' | 'home';
 
 type Pose = {
   x: number;
@@ -21,7 +21,6 @@ const angles = {
   sun: [0.35, 0.72],
   play: [1.56, 0.4],
   share: [2.84, 0.92],
-  friends: [4.65, 0.54],
   home: [Math.PI * 2, 0.76],
 };
 
@@ -39,7 +38,6 @@ export function createTourCamera(restDistance: number) {
   let from: Pose;
   let start = 0;
   let duration = 0;
-  let crossing = false;
 
   return function sample(
     next: TourStop | null,
@@ -56,8 +54,7 @@ export function createTourCamera(restDistance: number) {
       from = pose ?? base;
       previous = stop;
       leaving = emphasis;
-      crossing = Math.hypot(from.x, from.z) > 20 || next === 'friends';
-      duration = !next ? (crossing ? 1400 : 700) : crossing ? 2600 : !stop ? 1100 : 1650;
+      duration = !next ? 700 : !stop ? 1100 : 1650;
       start = now;
       stop = next;
     }
@@ -79,22 +76,21 @@ export function createTourCamera(restDistance: number) {
     let distance = base.distance;
     if (stop === 'play' || stop === 'share') {
       distance = Math.max(4.6, (restDistance * scale * size) / diameter);
-    } else if (stop === 'sun' || stop === 'friends') {
+    } else if (stop === 'sun') {
       distance = Math.max(6.4, Math.min(10.4, (restDistance * scale * size) / (diameter * 0.82)));
     } else if (stop === 'home') {
       distance = 13;
     }
 
-    // On the way to another system, pull far enough back for the galaxy to
-    // appear before diving in. Short flights just lift above the orbital plane.
+    // Each flight lifts above the orbital plane on the way.
     const travel = mix(from.distance, distance, s);
     pose = {
       x: mix(from.x, x, s),
-      y: mix(from.y, y, s) + arc * (crossing ? 5 : 0.65),
+      y: mix(from.y, y, s) + arc * 0.65,
       z: mix(from.z, z, s),
       yaw: mix(from.yaw, targetYaw + (stop ? drift * 0.075 : 0), s),
       pitch: mix(from.pitch, pitch + (stop ? drift * 0.025 : 0), s) + arc * 0.15,
-      distance: crossing ? mix(travel, 102, arc * arc) : travel + arc * (next ? 2.6 : 0),
+      distance: travel + arc * (next ? 2.6 : 0),
       framing: mix(from.framing, stop ? 1 : 0, s),
     };
     // Ease the other planets back into view as we leave a close-up, then
@@ -106,7 +102,7 @@ export function createTourCamera(restDistance: number) {
       ...pose,
       offsetX: portrait ? 0 : -Math.min(186, width * 0.25) * pose.framing,
       offsetY: portrait ? -Math.min(136, height * 0.225) * pose.framing : 0,
-      ready: t >= (crossing ? 0.84 : 0.76),
+      ready: t >= 0.76,
       attention,
       emphasis,
     };

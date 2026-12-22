@@ -60,7 +60,6 @@ export function ProjectCard({ project, tracks, folderName, onOpen, onPlayAll, on
         >
           <Play size={18} fill="currentColor" />
         </button>
-        {project.flair ? <span className="cover-flair" data-flair={project.flair} aria-hidden="true" /> : null}
       </div>
 
       <div className="project-card-body">

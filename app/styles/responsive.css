@@ -11,30 +11,9 @@
   .topbar {
     padding: 0 32px;
   }
-
-  .home-hero h1 {
-    font-size: clamp(48px, 5.6vw, 80px);
-  }
-
-  .stat-note {
-    display: none;
-  }
 }
 
 @media (max-width: 1180px) {
-  .home-focus-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .home-side {
-    display: grid;
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-    align-items: stretch;
-  }
-
-  .new-project-tile {
-    align-self: start;
-  }
 
   .project-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -103,9 +82,7 @@
   }
 
   .track-table:not(.no-project) .track-head > span:nth-child(4),
-  .track-table .track-project,
-  .track-table .track-plays,
-  .track-head .col-plays {
+  .track-table .track-project {
     display: none;
   }
 
@@ -129,11 +106,6 @@
 }
 
 @media (max-width: 900px) {
-  .home-hero {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 20px;
-  }
 
   .page-head {
     flex-direction: column;
@@ -144,27 +116,6 @@
 
   .page-head-actions {
     justify-content: flex-start;
-  }
-
-  .stat-strip {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  .stat-cell:nth-child(2) {
-    border-right: none;
-  }
-
-  .stat-cell:nth-child(1),
-  .stat-cell:nth-child(2) {
-    border-bottom: 1px solid var(--line);
-  }
-
-  .focus-body {
-    flex-direction: column;
-  }
-
-  .focus-cover {
-    width: min(100%, 340px);
   }
 
   .project-hero {
@@ -233,11 +184,6 @@
     gap: 10px;
   }
 
-  .crumb-root,
-  .crumb-sep {
-    display: none;
-  }
-
   .crumbs {
     visibility: visible;
   }
@@ -268,13 +214,7 @@
     display: none;
   }
 
-  .bell-btn {
-    width: 36px;
-    height: 36px;
-  }
-
-  .view h1,
-  .home-hero h1 {
+  .view h1 {
     font-size: clamp(42px, 11.5vw, 62px);
   }
 
@@ -286,59 +226,13 @@
     font-size: 14.5px;
   }
 
-  .home-hero {
-    margin-bottom: 22px;
-  }
-
-  .home-lede {
-    font-size: 15px;
-  }
-
-  .home-side {
-    display: flex;
-  }
-
-  .stat-cell {
-    padding: 15px 14px;
-    gap: 9px;
-  }
-
-  .stat-icon {
-    width: 28px;
-    height: 28px;
-  }
-
-  .stat-icon svg {
-    width: 14px;
-    height: 14px;
-  }
-
-  .stat-value {
-    font-size: 30px;
-  }
-
-  .focus-card {
-    padding: 16px;
-    border-radius: 22px;
-  }
-
-  .focus-info h3 {
-    font-size: 38px;
-  }
-
-  .focus-mini-tracks {
-    margin-top: 16px;
-  }
-
-  .section-head,
-  .section-heading-row {
+  .section-head {
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
   }
 
-  .section-head h2,
-  .section-heading-row h2 {
+  .section-head h2 {
     font-size: 30px;
   }
 
@@ -484,17 +378,6 @@
     justify-content: space-between;
   }
 
-  .folder-pills {
-    margin-bottom: 18px;
-    gap: 6px;
-  }
-
-  .filter-pill {
-    height: 32px;
-    padding: 0 11px;
-    font-size: 12.5px;
-  }
-
   .empty-panel {
     padding: 38px 18px;
     border-radius: 22px;
@@ -504,19 +387,9 @@
     font-size: 28px;
   }
 
-  .activity-panel,
   .trash-panel {
     padding: 14px 14px 6px;
     border-radius: 22px;
-  }
-
-  .activity-panel-list .activity-row {
-    padding: 12px 0;
-    flex-wrap: wrap;
-  }
-
-  .activity-panel-list .activity-text {
-    font-size: 13.5px;
   }
 
   .share-summary-strip {
@@ -590,10 +463,6 @@
 
   .pd-sub {
     font-size: 10.5px;
-  }
-
-  .pd-star {
-    display: none;
   }
 
   .pd-center {
@@ -887,33 +756,6 @@
 }
 
 @media (max-width: 560px) {
-  .stat-strip {
-    border-radius: 18px;
-  }
-
-  .stat-cell {
-    padding: 13px 12px;
-  }
-
-  .stat-value {
-    font-size: 27px;
-  }
-
-  .home-hero-actions {
-    width: 100%;
-  }
-
-  .home-hero-actions .btn {
-    flex: 1;
-  }
-
-  .focus-cover {
-    width: 100%;
-  }
-
-  .focus-actions .btn {
-    flex: 1 1 auto;
-  }
 
   .project-grid {
     gap: 18px 10px;

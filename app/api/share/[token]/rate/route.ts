@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
-import { findShare, newId, readDb, verifyPassword, writeDb } from '@/lib/store';
+import { demoShare, listenerId, shareGrant } from '@/lib/shareAccess';
+import { newId, verifyPassword, writeDb } from '@/lib/store';
+import { serverSupabase } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,9 +20,17 @@ export async function POST(request: Request, ctx: { params: Promise<{ token: str
     return NextResponse.json({ error: 'Choose 1 to 5 stars.' }, { status: 400 });
   }
 
-  const db = await readDb();
-  const share = findShare(db, token);
-  if (!share || !share.active) {
+  const demo = await demoShare(token);
+  if (!demo) {
+    const supabase = await serverSupabase();
+    const { data, error } = await supabase.rpc('rate_share_track', {
+      p_token: token, p_track: String(body.trackId ?? ''), p_stars: stars, p_listener: await listenerId(), p_grant: await shareGrant(token),
+    });
+    if (error) return NextResponse.json({ error: 'Something went wrong. Try again.' }, { status: 502 });
+    return NextResponse.json(data, { status: data.error ? 400 : 200 });
+  }
+  const { db, share } = demo;
+  if (!share.active) {
     return NextResponse.json({ error: 'This link is no longer available.' }, { status: 404 });
   }
   if (share.passwordHash && !verifyPassword(body.password ?? '', share.passwordHash)) {

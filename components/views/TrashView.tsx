@@ -1,6 +1,6 @@
 'use client';
 
-import { RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowLeft, RotateCcw, Trash2 } from 'lucide-react';
 import { formatBytes, formatRelative, pluralize } from '@/lib/format';
 import type { LibraryData, Track } from '@/lib/types';
 
@@ -19,6 +19,11 @@ export function TrashView({ data, onRestore, onPurge, onGoLibrary }: TrashViewPr
 
   return (
     <div className="view trash-view">
+      <div className="detail-topline">
+        <button type="button" className="back-link" onClick={onGoLibrary}>
+          <ArrowLeft size={16} /> Library
+        </button>
+      </div>
       <header className="page-head">
         <div>
           <span className="eyebrow">[ recently deleted ]</span>

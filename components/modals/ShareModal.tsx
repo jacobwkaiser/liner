@@ -20,6 +20,7 @@ import { cn, formatDate, formatDuration, formatLongDuration, pluralize, projectT
 import type { LibraryData, SharePublic } from '@/lib/types';
 import type { ToastTone } from '@/lib/views';
 import { Modal } from '../Modal';
+import { Switch } from '../Switch';
 
 type ShareModalProps = {
   data: LibraryData;
@@ -30,32 +31,6 @@ type ShareModalProps = {
   onNotify: (message: string, tone?: ToastTone) => void;
   onDeleteRequest: (share: SharePublic) => void;
 };
-
-function Switch({
-  checked,
-  onToggle,
-  disabled,
-  label,
-}: {
-  checked: boolean;
-  onToggle: () => void;
-  disabled?: boolean;
-  label: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      className={cn('switch', checked && 'is-on')}
-      onClick={onToggle}
-      disabled={disabled}
-    >
-      <span />
-    </button>
-  );
-}
 
 export function ShareModal({
   data,
@@ -87,7 +62,6 @@ export function ShareModal({
   const [setupPasswordOn, setSetupPasswordOn] = useState(false);
   const [setupPassword, setSetupPassword] = useState('');
   const [allowDownload, setAllowDownload] = useState(true);
-  const [listed, setListed] = useState(false);
   // Existing-link options
   const [pwMode, setPwMode] = useState<'idle' | 'add' | 'change'>('idle');
   const [passwordDraft, setPasswordDraft] = useState('');
@@ -109,7 +83,7 @@ export function ShareModal({
         options: {
           password: setupPasswordOn ? setupPassword.trim() : '',
           allowDownload,
-          listed: setupPasswordOn ? false : listed,
+          listed: false,
         },
       });
       onDataChange(next);
@@ -188,10 +162,6 @@ export function ShareModal({
     }
   };
 
-  const passwordChecked = share ? share.hasPassword || pwMode !== 'idle' : setupPasswordOn;
-  const passwordOpen = share ? pwMode !== 'idle' : setupPasswordOn;
-  const passwordBusy = busyKey === 'password';
-  const showConfiguredPassword = Boolean(share?.hasPassword && pwMode === 'idle');
 
   return (
     <Modal
@@ -295,7 +265,84 @@ export function ShareModal({
                 Open link <ExternalLink size={13} />
               </a>
             </div>
-
+            <div className="share-setting-row">
+              <span className="setting-icon">
+                <Link2 size={16} />
+              </span>
+              <div className="setting-copy">
+                <strong>Link is on</strong>
+                <small>Turn it off to stop everyone listening. You can turn it back on.</small>
+              </div>
+              <Switch
+                checked={share.active}
+                onToggle={() => void patchShare({ active: !share.active }, share.active ? 'Link paused' : 'Link is live again')}
+                disabled={busyKey !== null}
+                label="Link is on"
+              />
+            </div>
+            <div className="share-setting-row">
+              <span className="setting-icon">
+                <Lock size={16} />
+              </span>
+              <div className="setting-copy">
+                <strong>Password protection</strong>
+                <small>{share.listed
+                    ? 'This song is posted on Social. Adding a password takes it off that page.'
+                    : 'Require a password before anyone can listen.'}</small>
+              </div>
+              {share.hasPassword && pwMode === 'idle' && (
+                <button type="button" className="btn btn-sm" onClick={() => setPwMode('change')} disabled={busyKey !== null}>
+                  Change
+                </button>
+              )}
+              <Switch
+                checked={share.hasPassword || pwMode !== 'idle'}
+                onToggle={() => void handlePasswordToggle()}
+                disabled={busyKey !== null}
+                label="Password protection"
+              />
+            </div>
+            {pwMode !== 'idle' && (
+              <form
+                className="share-password-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void savePassword();
+                }}
+              >
+                <label className="field">
+                  <span className="field-label">
+                    {pwMode === 'change' ? 'New password' : 'Password'} <em>· at least 3 characters</em>
+                  </span>
+                  <input
+                    type="text"
+                    value={passwordDraft}
+                    onChange={(e) => setPasswordDraft(e.target.value)}
+                    placeholder="e.g. velvet"
+                    autoComplete="off"
+                    autoFocus
+                  />
+                </label>
+                <button type="submit" className="btn btn-primary btn-sm" disabled={busyKey !== null}>
+                  Save password
+                </button>
+              </form>
+            )}
+            <div className="share-setting-row">
+              <span className="setting-icon">
+                <Download size={16} />
+              </span>
+              <div className="setting-copy">
+                <strong>Allow downloads</strong>
+                <small>Let listeners save the audio file to their device.</small>
+              </div>
+              <Switch
+                checked={share.allowDownload}
+                onToggle={() => void patchShare({ allowDownload: !share.allowDownload }, share.allowDownload ? 'Downloads are off' : 'Downloads are on')}
+                disabled={busyKey !== null}
+                label="Allow downloads"
+              />
+            </div>
           </div>
         </>
       ) : (
@@ -352,12 +399,7 @@ export function ShareModal({
         </>
       )}
 
-      {error && !passwordOpen ? (
-        <div className="form-error" role="alert">
-          <AlertCircle size={15} /> {error}
-        </div>
-      ) : null}
-      {error && passwordOpen ? (
+      {error ? (
         <div className="form-error" role="alert">
           <AlertCircle size={15} /> {error}
         </div>

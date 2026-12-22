@@ -3,22 +3,19 @@
 import {
   ArrowLeft,
   Clock,
-  Disc,
   Headphones,
   Link2,
-  Loader2,
   Pencil,
   Pin,
   Play,
   Plus,
   Share2,
-  Sparkles,
   Star,
   Trash2,
   Upload,
   Users,
 } from 'lucide-react';
-import { memo, useState } from 'react';
+import { memo } from 'react';
 import {
   cn,
   combinedRatingOf,
@@ -26,14 +23,10 @@ import {
   formatNumber,
   formatRelative,
   pluralize,
-  projectDiscCount,
   sumDuration,
-  trackDisc,
   tracksForProject,
 } from '@/lib/format';
-import type { Folder, LibraryData, Project, Track } from '@/lib/types';
-import { libraryStats } from '@/lib/unlocks';
-import { FlairModal } from '../FlairModal';
+import type { Folder, LibraryData, Project } from '@/lib/types';
 import { TrackTable } from '../TrackTable';
 
 type ProjectDetailProps = {
@@ -50,13 +43,10 @@ type ProjectDetailProps = {
   onOpenSettings: (trackId: string) => void;
   onShareTrack: (trackId: string) => void;
   onShareProject: () => void;
-  onUpload: (discNumber?: number) => void;
+  onUpload: () => void;
   onEditProject: () => void;
-  onAddDisc: () => Promise<unknown>;
   onDeleteProject: () => void;
   onOpenShareLinks: () => void;
-  /** Saves a cover flair for a song or an album ('none' removes it). */
-  onSetFlair: (targetType: 'track' | 'project', id: string, flair: string) => void;
 };
 
 export const ProjectDetail = memo(function ProjectDetail({
@@ -75,99 +65,16 @@ export const ProjectDetail = memo(function ProjectDetail({
   onShareProject,
   onUpload,
   onEditProject,
-  onAddDisc,
   onDeleteProject,
   onOpenShareLinks,
-  onSetFlair,
 }: ProjectDetailProps) {
-  const [addingDisc, setAddingDisc] = useState(false);
-  // True while the cover flair picker is open.
-  const [flairOpen, setFlairOpen] = useState(false);
   const tracks = tracksForProject(data.tracks, project.id);
-  const discCount = projectDiscCount(project, tracks);
-  const discs = Array.from({ length: discCount }, (_, i) => {
-    const disc = i + 1;
-    return { disc, list: tracks.filter((t) => trackDisc(t) === disc) };
-  });
   const queueIds = tracks.map((t) => t.id);
   const share = data.shares.find((s) => s.targetType === 'project' && s.targetId === project.id && s.active);
   const totalDuration = sumDuration(tracks);
   const plays = tracks.reduce((sum, t) => sum + t.plays, 0);
   const listeners = tracks.reduce((sum, t) => sum + t.listeners, 0);
   const rating = combinedRatingOf(tracks);
-  const multiDisc = discCount > 1;
-  const canAddDisc = discCount < 12 && !addingDisc;
-
-  // Play from any disc puts the whole album in the queue in disc order.
-  const playAlbumTrack = (trackId: string, _queueIds: string[]) => onPlayTrack(trackId, queueIds);
-
-  const addDisc = async () => {
-    if (!canAddDisc) return;
-    setAddingDisc(true);
-    try {
-      await onAddDisc();
-    } finally {
-      setAddingDisc(false);
-    }
-  };
-
-  const tableProps = {
-    projects: data.projects,
-    shares: data.shares,
-    currentId,
-    isPlaying,
-    onPlayTrack: playAlbumTrack,
-    onTogglePinTrack,
-    onOpenTrack,
-    onOpenSettings,
-    onShareTrack,
-    showProject: false,
-    showHeader: true,
-    className: 'card-table',
-  };
-
-  const renderDisc = (disc: number, list: Track[]) => (
-    <section key={disc} className={cn('disc-section', list.length === 0 && 'is-empty')}>
-      <div className="disc-head">
-        <div className="disc-head-copy">
-          <h3>Disc {disc}</h3>
-          <span className="disc-meta">
-            {list.length
-              ? `${pluralize(list.length, 'track')} · ${formatLongDuration(sumDuration(list))}`
-              : 'Empty disc'}
-          </span>
-        </div>
-        {list.length > 0 ? (
-          <div className="disc-head-actions">
-            <button
-              type="button"
-              className="text-link sm"
-              onClick={() => list[0] && onPlayTrack(list[0].id, queueIds)}
-            >
-              <Play size={12} fill="currentColor" /> Play disc
-            </button>
-            <button type="button" className="text-link sm" onClick={() => onUpload(disc)}>
-              <Plus size={13} /> Add tracks
-            </button>
-          </div>
-        ) : null}
-      </div>
-      {list.length > 0 ? (
-        <TrackTable tracks={list} {...tableProps} className="disc-track-table" />
-      ) : (
-        <div className="disc-empty">
-          <p>
-            No tracks on Disc {disc} yet. Upload new tracks to this disc, or change a track&apos;s Disc in
-            Track settings (the ••• button on the track).
-          </p>
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => onUpload(disc)}>
-            <Upload size={14} /> Add tracks to Disc {disc}
-          </button>
-        </div>
-      )}
-    </section>
-  );
-
   return (
     <div className="view project-detail-view">
       <div className="detail-topline">
@@ -180,7 +87,6 @@ export const ProjectDetail = memo(function ProjectDetail({
       <header className="project-hero">
         <div className="project-hero-cover">
           <img src={project.artwork} alt="" />
-          {project.flair ? <span className="cover-flair" data-flair={project.flair} aria-hidden="true" /> : null}
         </div>
         <div className="project-hero-copy">
           <div className="focus-tags">
@@ -203,12 +109,6 @@ export const ProjectDetail = memo(function ProjectDetail({
           <div className="project-hero-meta">
             <span>{pluralize(tracks.length, 'track')}</span>
             <i />
-            {multiDisc ? (
-              <>
-                <span>{pluralize(discCount, 'disc')}</span>
-                <i />
-              </>
-            ) : null}
             <span>{formatLongDuration(totalDuration)}</span>
             <i />
             <span className="inline-icon">
@@ -246,14 +146,6 @@ export const ProjectDetail = memo(function ProjectDetail({
             </button>
             <button type="button" className="btn btn-outline btn-lg" onClick={onShareProject}>
               <Share2 size={16} /> Share
-            </button>
-            <button
-              type="button"
-              className="btn btn-outline btn-lg"
-              onClick={() => setFlairOpen(true)}
-              title="Pick a cover flair for this album"
-            >
-              <Sparkles size={16} /> Flair
             </button>
             <button
               type="button"
@@ -315,57 +207,40 @@ export const ProjectDetail = memo(function ProjectDetail({
             <h2>{pluralize(tracks.length, 'track')} in this room</h2>
           </div>
           <div className="section-head-actions">
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => void addDisc()}
-              disabled={!canAddDisc}
-              title={discCount >= 12 ? 'A project can have up to 12 discs' : 'Add another disc to this project'}
-            >
-              {addingDisc ? <Loader2 size={15} className="spin" /> : <Disc size={15} />}
-              Add another disc
-            </button>
             <button type="button" className="btn btn-outline btn-sm" onClick={() => onUpload()}>
               <Plus size={15} /> Add tracks
             </button>
           </div>
         </div>
 
-        {multiDisc ? (
-          <div className="disc-stack card-table">{discs.map(({ disc, list }) => renderDisc(disc, list))}</div>
-        ) : (
-          <TrackTable
-            tracks={tracks}
-            {...tableProps}
-            empty={
-              <div className="empty-panel small">
-                <span className="empty-icon">
-                  <Upload size={22} />
-                </span>
-                <h2>No tracks here yet.</h2>
-                <p>Upload an audio file, or record an idea straight into this project.</p>
-                <button type="button" className="btn btn-primary" onClick={() => onUpload()}>
-                  <Upload size={16} /> Add first track
-                </button>
-              </div>
-            }
-          />
-        )}
-      </section>
-
-      {flairOpen ? (
-        <FlairModal
-          kind="album"
-          name={project.title}
-          current={project.flair}
-          stats={libraryStats(data)}
-          onClose={() => setFlairOpen(false)}
-          onPick={(flair) => {
-            setFlairOpen(false);
-            onSetFlair('project', project.id, flair);
-          }}
+        <TrackTable
+          tracks={tracks}
+          projects={data.projects}
+          shares={data.shares}
+          currentId={currentId}
+          isPlaying={isPlaying}
+          onPlayTrack={(trackId) => onPlayTrack(trackId, queueIds)}
+          onTogglePinTrack={onTogglePinTrack}
+          onOpenTrack={onOpenTrack}
+          onOpenSettings={onOpenSettings}
+          onShareTrack={onShareTrack}
+          showProject={false}
+          showHeader
+          className="card-table"
+          empty={
+            <div className="empty-panel small">
+              <span className="empty-icon">
+                <Upload size={22} />
+              </span>
+              <h2>No tracks here yet.</h2>
+              <p>Upload an audio file, or record an idea straight into this project.</p>
+              <button type="button" className="btn btn-primary" onClick={() => onUpload()}>
+                <Upload size={16} /> Add first track
+              </button>
+            </div>
+          }
         />
-      ) : null}
+      </section>
     </div>
   );
 });

@@ -7,4 +7,5 @@ next-env.d.ts
 *.tsbuildinfo
 data/db.json
 shots/
-orbit-desktop-win-x64.zip
+.env
+.env*.local

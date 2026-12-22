@@ -1,11 +1,12 @@
 'use client';
 
-import { ArrowUpRight, Compass, Headphones, Loader2, Play, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, Compass, Headphones, Play, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { apiDiscover, errorMessage } from '@/lib/client';
 import { formatDuration, formatLongDuration, formatNumber, initials, pad2, pluralize } from '@/lib/format';
 import type { DiscoverItem } from '@/lib/types';
-import { Logo } from './Logo';
+import { PageSky } from './views/SpaceBackdrop';
+import { Logo, LogoSpinner } from './Logo';
 
 export default function DiscoverClient() {
   const [items, setItems] = useState<DiscoverItem[]>([]);
@@ -34,6 +35,7 @@ export default function DiscoverClient() {
 
   return (
     <div className="discover-page">
+      <PageSky />
       <nav className="public-nav discover-nav">
         <Logo />
         <div className="public-nav-actions">
@@ -73,15 +75,15 @@ export default function DiscoverClient() {
             <div className="disc disc-one" />
             <div className="disc disc-two" />
             <span className="disc-label">
-              orbit
-              <small>vol. 01</small>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/orbit-logo-worn-reflection-no-tagline.png" alt="" width={150} height={58} />
             </span>
           </div>
         </header>
 
         {loading && (
           <div className="discover-loading">
-            <Loader2 size={22} className="spin" />
+            <LogoSpinner />
             <span>Bringing records up from the vault…</span>
           </div>
         )}
@@ -175,7 +177,7 @@ export default function DiscoverClient() {
       <footer className="public-footer">
         <div className="public-footer-brand">
           <Logo />
-          <p>A quiet home for your music.</p>
+          <p>always in rotation.</p>
         </div>
         <div className="public-footer-links">
           <a href="/discover">Discover</a>

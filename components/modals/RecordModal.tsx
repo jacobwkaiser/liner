@@ -4,7 +4,7 @@ import { AlertCircle, Check, Loader2, Mic, RotateCcw, Square } from 'lucide-reac
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { analyzeAudio } from '@/lib/audio';
 import { apiUpload, errorMessage } from '@/lib/client';
-import { cn, formatBytes, formatDuration } from '@/lib/format';
+import { formatBytes, formatDuration } from '@/lib/format';
 import type { LibraryData } from '@/lib/types';
 import { Modal } from '../Modal';
 

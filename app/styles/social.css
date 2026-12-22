@@ -1,0 +1,34 @@
+/* The social page: post a song, today's songs, and the blog. Look comes from retro.css. */
+.social .stage-sky { position: absolute; inset: 0; }
+.social-scroll { position: absolute; inset: 0; z-index: 6; overflow-y: auto; overscroll-behavior: contain; }
+.social-page { width: min(100% - 32px, 860px); margin: 0 auto; padding: 18px 0 40px; display: grid; gap: 22px; }
+.has-stage:has(.player-dock) .social-page { padding-bottom: 150px; }
+.social-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.social-top .logo-img { height: 58px; }
+@media (max-width: 480px) { .social-top .logo-img { height: 46px; } }
+.social-search { display: flex; justify-content: center; gap: 8px; padding: 10px; background: var(--rt-bar); }
+.social-search input { max-width: 340px; }
+.social-search .btn { height: 28px; }
+.social-post { display: flex; gap: 14px; padding: 12px; }
+.social-post-fields { flex: 1; min-width: 0; display: grid; gap: 10px; }
+.social-post-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.social-cols { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 16px; align-items: start; }
+.social-songs, .social-side { display: grid; gap: 16px; min-width: 0; }
+.social-song { flex: 1; min-width: 0; display: grid; gap: 3px; align-content: start; overflow-wrap: anywhere; }
+.social-song .rt-link { text-align: left; }
+.social-actions { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+.social-side ul { margin-top: 8px; }
+.social-tags { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 9px; padding: 10px; }
+.social-empty { display: grid; justify-items: start; gap: 10px; padding: 14px 12px; }
+.social-write { display: grid; gap: 10px; padding: 12px; border-bottom: 1px dashed var(--rt-rule); }
+.social-entry { padding: 13px 12px; }
+.social-entry + .social-entry { border-top: 1px dashed var(--rt-rule); }
+.social-body { max-width: 68ch; margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.retro .rt-bar h2, .retro h2.rt-bar { font-size: 14px; }
+.retro .rt-tabs button[aria-current='page'] { background: var(--rt-bar); color: var(--rt-bar-ink); text-decoration: none; }
+.retro :is(.rt-promo, .rt-note) .rt-link { color: var(--rt-tab-link); }
+.retro :is(.rt-promo, .rt-note) .rt-link:hover { color: #b32d00; }
+.retro .stage-social { height: 34px; padding: 0 8px; font-size: 13px; font-weight: bold; }
+@media (max-width: 680px) {
+  .social-cols { grid-template-columns: minmax(0, 1fr); }
+}

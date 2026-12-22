@@ -1,0 +1,84 @@
+/* The old-web sky: big square pixels, scan lines, flat glow. Loaded after stage.css. */
+.space { background-image: none; }
+.space-nebula { inset: -20%; animation: none; scale: none; will-change: auto; translate: round(calc(var(--panx, 0) * 0.06px), 2px) round(calc(var(--pany, 0) * 0.06px), 2px); }
+.space-nebula-inner, .space-stars { right: auto; bottom: auto; background: none; image-rendering: pixelated; }
+.space-stars { scale: none; translate: round(calc(var(--panx, 0) * 0.14px), 2px) round(calc(var(--pany, 0) * 0.14px), 2px); }
+.space-grain-mask { -webkit-mask-image: none; mask-image: none; }
+.space-grain, .space-grain-top {
+  inset: 0; width: 100%; height: 100%; animation: none;
+  background: repeating-linear-gradient(rgb(0 0 0 / 55%) 0 1px, transparent 1px 4px);
+}
+.space-grain { opacity: calc(0.55 * var(--grain, 1)); }
+.space-grain-top { opacity: calc(0.2 * var(--grain, 1)); }
+.page-sky { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+
+.stage-rings, .stage-sun-sphere { image-rendering: pixelated; }
+
+/* The star's glow: flat rings, broken up into dots. */
+.retro .stage-sun {
+  box-shadow:
+    0 0 0 4px rgb(from rgb(var(--glow, 255, 166, 64)) r g b / calc(0.5 * var(--glow-k, 1))),
+    0 0 0 9px rgb(from rgb(var(--glow, 255, 166, 64)) r g b / calc(0.22 * var(--glow-k, 1)));
+}
+.retro .stage-sun::after {
+  inset: -62%;
+  filter: none;
+  opacity: calc(0.9 * var(--glow-k, 1));
+  background: radial-gradient(circle, rgb(var(--glow, 255, 176, 80)) 0 38%, rgb(from rgb(var(--glow, 255, 176, 80)) r g b / 0.62) 38% 46%, rgb(from rgb(var(--glow, 255, 176, 80)) r g b / 0.36) 46% 55%, rgb(from rgb(var(--glow, 255, 176, 80)) r g b / 0.16) 55% 66%, transparent 66%);
+  -webkit-mask: conic-gradient(#000 25%, transparent 0 50%, #000 0 75%, transparent 0) 0 0 / var(--dot, 4px) var(--dot, 4px);
+  mask: conic-gradient(#000 25%, transparent 0 50%, #000 0 75%, transparent 0) 0 0 / var(--dot, 4px) var(--dot, 4px);
+}
+
+/* The liquid sun draws its own glow around whatever shape the metal is in, so the round one goes away.
+   Its picture reaches 3.8 times past the sun on every side (LIQUID_REACH). */
+.stage-sun-liquid { position: absolute; inset: -140%; z-index: 0; width: 380%; height: 380%; pointer-events: none; image-rendering: pixelated; }
+.retro .stage-sun:has(> .stage-sun-liquid[data-ready]) { background: none; box-shadow: none; }
+.retro .stage-sun:has(> .stage-sun-liquid)::after { content: none; }
+/* The plus sign steps aside while the metal dances, and comes back when you point at the sun. */
+.stage-sun > svg { transition: opacity 400ms ease; }
+.stage-sun[data-listening]:not(:hover, :focus-visible) > svg { opacity: 0; }
+
+/* In orbit every song is a CD with its cover printed on it. --b goes from 0 (orbit) to 1 (grid),
+   where the disc turns back into a square cover. */
+.stage-item { --square: 0%; }
+.stage-item[data-shape='rounded'] { --square: 18%; }
+.stage-item[data-shape='circle'] { --square: 50%; }
+.retro .stage-item .stage-cover { position: relative; border-radius: calc(50% + (var(--square) - 50%) * var(--b, 0)); }
+.retro .stage-item .stage-cover img { border-radius: inherit; transition: transform var(--t-base) var(--ease); }
+/* It is drawn in the sky's big pixels (CdArt), with a smoky middle and faint shine on top, and is lit
+   by its own sun. Textures come from scripts/cd-textures.py. The sharp cover underneath only shows
+   when you point at it, and in the grid. */
+.cd-art, .cd-light, .cd-light::before, .cd-light::after, .stage-cover::after { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; image-rendering: pixelated; }
+.cd-art, .cd-light, .stage-cover::after { opacity: calc(1 - var(--b, 0) * 2); }
+.stage-cover::after { content: ''; background: url('/ui/cd-shine.png') 0 0 / 100% 100%; }
+.cd-light::before { content: ''; background: url('/ui/cd-shade.png') 0 0 / 100% 100%; }
+.cd-light::after { content: ''; background: var(--halo-color, #ff9a3c); -webkit-mask: url('/ui/cd-rim.png') 0 0 / 100% 100%; mask: url('/ui/cd-rim.png') 0 0 / 100% 100%; }
+.retro .stage-item .stage-cover img { opacity: calc(var(--b, 0) * 2); transition: transform var(--t-base) var(--ease), opacity 160ms ease; }
+.cd-art { transition: opacity 160ms ease; }
+.retro .stage:not(.is-grid) .stage-cover:is(:hover, :focus-visible) img { opacity: 1; }
+.retro .stage:not(.is-grid) .stage-cover:is(:hover, :focus-visible) :is(.cd-art, .cd-light) { opacity: 0; }
+
+/* Pointing at a CD turns it to face you, so the picture itself stays put inside its rim. */
+.retro .stage:not(.is-grid) .stage-cover:is(:hover, :focus-visible) img { transform: none; }
+/* The playing disc spins; the shine stays put, like light on a real one. The waveform orbit replaces
+   the ripples and the little equalizer. */
+@keyframes stage-cd-spin { to { rotate: 360deg; } }
+.retro .stage:not(.is-grid) .stage-item.is-live .stage-cover :is(img, .cd-art) { animation: stage-cd-spin 5s linear infinite; }
+.stage:not(.is-grid) .stage-live { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .retro .stage:not(.is-grid) .stage-item.is-live .stage-cover :is(img, .cd-art) { animation: none; }
+}
+
+/* In orbit, covers float with no frame. In the grid they are framed thumbnails, like games on an old portal. */
+.retro .stage-cover img { box-shadow: none; }
+.retro .stage-item[data-halo='1'] .stage-cover img { box-shadow: none; }
+.retro .is-grid .stage-cover img { border: 3px solid #f3f2ee; outline: 2px solid #2f6fc4; }
+.retro .is-grid .stage-item[data-halo='1'] .stage-cover img { outline-color: var(--halo-color, #ff9a3c); }
+.retro .is-grid .stage-cover:hover img, .retro .is-grid .stage-cover:focus-visible img { transform: none; outline-color: #ff9d1f; }
+
+/* Welcome screen orbits: dotted lines and square lights. */
+.retro .entry-orbits { shape-rendering: crispEdges; }
+.retro .entry-orbits ellipse { stroke-dasharray: 3 6; stroke-width: 2; }
+.retro .entry-lights { filter: none; }
+/* Above the covers, below the buttons and menus. */
+.space-grain-mask.is-top { z-index: 7; }
