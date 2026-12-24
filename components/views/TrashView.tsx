@@ -8,10 +8,10 @@ type TrashViewProps = {
   data: LibraryData;
   onRestore: (trackId: string) => void;
   onPurge: (track: Track) => void;
-  onGoLibrary: () => void;
+  onGoMusic: () => void;
 };
 
-export function TrashView({ data, onRestore, onPurge, onGoLibrary }: TrashViewProps) {
+export function TrashView({ data, onRestore, onPurge, onGoMusic }: TrashViewProps) {
   const deleted = data.tracks
     .filter((t) => t.deletedAt)
     .sort((a, b) => new Date(b.deletedAt ?? 0).getTime() - new Date(a.deletedAt ?? 0).getTime());
@@ -20,18 +20,18 @@ export function TrashView({ data, onRestore, onPurge, onGoLibrary }: TrashViewPr
   return (
     <div className="view trash-view">
       <div className="detail-topline">
-        <button type="button" className="back-link" onClick={onGoLibrary}>
-          <ArrowLeft size={16} /> Library
+        <button type="button" className="back-link" onClick={onGoMusic}>
+          <ArrowLeft size={16} /> My Music
         </button>
       </div>
       <header className="page-head">
         <div>
           <span className="eyebrow">[ recently deleted ]</span>
           <h1>
-            A little <em>undo.</em>
+            Trash
           </h1>
           <p className="page-lede">
-            Tracks in Trash stay out of your library and share links. Restore them, or delete them for good.
+            Tracks in Trash stay out of your music and share links. Restore them, or delete them for good.
           </p>
         </div>
       </header>
@@ -75,8 +75,8 @@ export function TrashView({ data, onRestore, onPurge, onGoLibrary }: TrashViewPr
           </span>
           <h2>Trash is empty.</h2>
           <p>Nothing to undo. Everything you uploaded is right where you left it.</p>
-          <button type="button" className="btn btn-primary" onClick={onGoLibrary}>
-            Back to library
+          <button type="button" className="btn btn-primary" onClick={onGoMusic}>
+            Back to My Music
           </button>
         </div>
       )}

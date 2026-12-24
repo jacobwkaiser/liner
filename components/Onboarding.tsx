@@ -12,22 +12,20 @@ import { SpaceBackdrop } from './views/SpaceBackdrop';
 export type AccountNotice = 'reset' | 'link' | null;
 
 type Props = {
-  arriving: boolean;
   notice: AccountNotice;
   /** Called once signed in. Loads the library. */
   onEnter: () => Promise<void>;
-  onFinish: () => void;
 };
 
 const questions = [
-  { field: 'name', title: 'What’s your name?', hint: 'Your name or artist name', max: 48, help: 'This shows on your orbit and on links you share.' },
+  { field: 'name', title: 'What’s your name?', hint: 'Your name or artist name', max: 48, help: 'This shows on links you share.' },
   { field: 'email', title: 'What’s your email?', hint: 'you@example.com', max: 254, help: 'You’ll log in with this. Nobody else sees it.' },
-  { field: 'handle', title: 'Pick a username', hint: 'username', max: 24, help: 'This is the name people see on Social.' },
+  { field: 'handle', title: 'Pick a username', hint: 'username', max: 24, help: 'This shows next to your name on links you share.' },
   { field: 'password', title: 'Make a password', hint: 'At least 8 characters', max: 72, help: 'At least 8 characters. Use one you don’t use anywhere else.' },
 ] as const;
 
 type Draft = Record<(typeof questions)[number]['field'], string>;
-type Step = 'welcome' | 'login' | 'forgot' | 'reset' | 'sent' | 'arriving' | number;
+type Step = 'welcome' | 'login' | 'forgot' | 'reset' | 'sent' | number;
 
 const demoOffered = process.env.NODE_ENV !== 'production';
 
@@ -62,51 +60,20 @@ function SubmitButton({ label, busy }: { label: string; busy: boolean }) {
   );
 }
 
-function OrbitLines() {
-  return (
-    <svg className="entry-orbits" viewBox="-640 -400 1280 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <defs>
-        <linearGradient id="orbit-light" x2="1" y2="0.3">
-          <stop stopColor="currentColor" stopOpacity="0.04" />
-          <stop offset="0.35" stopColor="currentColor" stopOpacity="0.36" />
-          <stop offset="0.65" stopColor="currentColor" stopOpacity="0.08" />
-          <stop offset="1" stopColor="currentColor" stopOpacity="0.4" />
-        </linearGradient>
-      </defs>
-      <g transform="rotate(-17)">
-        <g fill="none" stroke="url(#orbit-light)" strokeWidth=".8">
-          <ellipse rx="555" ry="220" />
-          <ellipse rx="685" ry="280" opacity=".75" />
-          <ellipse rx="840" ry="372" opacity=".55" />
-        </g>
-        <g fill="currentColor" className="entry-lights">
-          <circle cx="-293" cy="-187" r="3" />
-          <circle cx="443" cy="-212" r="2" />
-          <circle cx="368" cy="165" r="4" />
-          <circle cx="-118" cy="276" r="1.8" />
-          <circle cx="-592" cy="142" r="4" />
-        </g>
-      </g>
-    </svg>
-  );
-}
-
-export function Onboarding({ arriving, notice, onEnter, onFinish }: Props) {
-  const [step, setStep] = useState<Step>(arriving ? 'arriving' : notice === 'reset' ? 'reset' : notice === 'link' ? 'login' : 'welcome');
+export function Onboarding({ notice, onEnter }: Props) {
+  const [step, setStep] = useState<Step>(notice === 'reset' ? 'reset' : notice === 'link' ? 'login' : 'welcome');
   const [draft, setDraft] = useState<Draft>({ name: '', email: '', handle: '', password: '' });
   const [sent, setSent] = useState<'signup' | 'recovery'>('signup');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(notice === 'link' ? 'That link has expired or opened in a different browser. Try logging in.' : '');
   const [note, setNote] = useState('');
   const input = useRef<HTMLInputElement>(null);
-  const skip = useRef<HTMLButtonElement>(null);
   const question = typeof step === 'number' ? questions[step] : null;
   const welcome = step === 'welcome';
 
   useEffect(() => {
-    if (arriving) skip.current?.focus({ preventScroll: true });
-    else input.current?.focus();
-  }, [step, arriving]);
+    input.current?.focus();
+  }, [step]);
 
   function go(next: Step) {
     setError('');
@@ -237,21 +204,18 @@ export function Onboarding({ arriving, notice, onEnter, onFinish }: Props) {
   const message = <p className="entry-message" aria-live="polite">{error || note}</p>;
 
   return (
-    <main className={cn('stage entry', welcome && 'is-welcome', arriving && 'is-launching')}>
-      <div className="entry-sky" onAnimationEnd={(event) => {
-        if (event.target === event.currentTarget && arriving) onFinish();
-      }}>
+    <main className={cn('entry', welcome && 'is-welcome')}>
+      <div className="entry-sky">
         <SpaceBackdrop />
-        <OrbitLines />
       </div>
       {!welcome && (
-        <header className="stage-top" inert={arriving}>
+        <header className="entry-top">
           <div className="entry-mark">
             <Logo onClick={() => { if (step !== 'reset') go('welcome'); }} />
           </div>
         </header>
       )}
-      <div className="entry-scroll" inert={arriving}>
+      <div className="entry-scroll">
         {welcome ? (
           <div className="entry-welcome">
             <h1>
@@ -370,7 +334,7 @@ export function Onboarding({ arriving, notice, onEnter, onFinish }: Props) {
                 <h1>Check your email</h1>
                 <p>
                   {sent === 'signup'
-                    ? <>We sent a link to <strong>{draft.email}</strong>. Open it in this browser to enter your orbit.</>
+                    ? <>We sent a link to <strong>{draft.email}</strong>. Open it in this browser to get to your music.</>
                     : <>If <strong>{draft.email}</strong> has an account, a link to pick a new password is on its way. Open it in this browser.</>}
                 </p>
                 {message}
@@ -383,15 +347,6 @@ export function Onboarding({ arriving, notice, onEnter, onFinish }: Props) {
           </div>
         )}
       </div>
-      {arriving && (
-        <button
-          ref={skip}
-          className="entry-skip"
-          aria-label="Skip animation"
-          onClick={onFinish}
-          onKeyDown={(event) => { if (event.key === 'Escape') onFinish(); }}
-        />
-      )}
     </main>
   );
 }

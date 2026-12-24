@@ -262,8 +262,8 @@ export function UploadModal({
       const firstTitle = items[0].title.trim() || titleFromFilename(items[0].file.name);
       const message =
         items.length === 1
-          ? `“${firstTitle}” was added to ${targetTitle || 'your library'}`
-          : `${items.length} tracks were added to ${targetTitle || 'your library'}`;
+          ? `“${firstTitle}” was added to ${targetTitle || 'your music'}`
+          : `${items.length} tracks were added to ${targetTitle || 'your music'}`;
       onComplete(next, message);
     } catch (err) {
       setError(errorMessage(err));

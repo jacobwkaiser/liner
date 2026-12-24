@@ -25,9 +25,8 @@ html.retro {
   --rt-promo: #ffc794;
 }
 
-/* The app's own tokens, pointed at the old-web palette. `.stage` sets its own, so it is listed too. */
-html.retro,
-.retro .stage {
+/* The app's own tokens, pointed at the old-web palette. */
+html.retro {
   --bg: #08090d;
   --bg-deep: #050507;
   --surface: var(--rt-box);
@@ -85,11 +84,6 @@ html.retro,
 .retro h2 { font-size: 18px; }
 .retro h3 { font-size: 15px; }
 
-.retro .rt-meta {
-  color: var(--rt-dim);
-  font-size: 12px;
-}
-
 .retro a,
 .retro .rt-link {
   color: var(--rt-link);
@@ -103,12 +97,7 @@ html.retro,
   color: var(--rt-link-hot);
 }
 
-.retro .rt-title-link {
-  font-size: 15px;
-  font-weight: bold;
-}
-
-/* "Home | Upload | Record" */
+/* "My Profile | Log Out" */
 .retro .rt-pipes {
   display: flex;
   flex-wrap: wrap;
@@ -123,10 +112,7 @@ html.retro,
 
 /* ---------- Buttons ---------- */
 
-.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, button.glass,
-    .tour-skip, .tour-actions button, .track-back, .back-link, .select-pill, .stage-play, .pd-play, .np-play,
-    .np-ctl, .track-play, .project-play, .palette-play, .discover-play, .share-track-play, .version-add-btn,
-    .drawer-pin-btn, .cz-random, .cz-reset, .share-url-box button) {
+.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, .back-link, .pd-play, .np-play, .np-ctl, .track-play, .share-track-play, .version-add-btn, .drawer-pin-btn, .share-url-box button) {
   --face: url('/ui/worn-a.png');
   --face-down: url('/ui/worn-a-down.png');
   --glyph: #111;
@@ -147,44 +133,29 @@ html.retro,
   transition: opacity var(--t-base) ease;
 }
 
-.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, button.glass,
-    .tour-skip, .tour-actions button, .track-back, .back-link, .select-pill, .stage-play, .pd-play, .np-play,
-    .np-ctl, .track-play, .project-play, .palette-play, .discover-play, .share-track-play, .version-add-btn,
-    .drawer-pin-btn, .cz-random, .cz-reset, .share-url-box button):where(:nth-of-type(3n + 2)) {
+.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, .back-link, .pd-play, .np-play, .np-ctl, .track-play, .share-track-play, .version-add-btn, .drawer-pin-btn, .share-url-box button):where(:nth-of-type(3n + 2)) {
   --face: url('/ui/worn-b.png');
   --face-down: url('/ui/worn-b-down.png');
 }
 
-.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, button.glass,
-    .tour-skip, .tour-actions button, .track-back, .back-link, .select-pill, .stage-play, .pd-play, .np-play,
-    .np-ctl, .track-play, .project-play, .palette-play, .discover-play, .share-track-play, .version-add-btn,
-    .drawer-pin-btn, .cz-random, .cz-reset, .share-url-box button):where(:nth-of-type(3n)) {
+.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, .back-link, .pd-play, .np-play, .np-ctl, .track-play, .share-track-play, .version-add-btn, .drawer-pin-btn, .share-url-box button):where(:nth-of-type(3n)) {
   --face: url('/ui/worn-c.png');
   --face-down: url('/ui/worn-c-down.png');
 }
 
-.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, button.glass,
-    .tour-skip, .tour-actions button, .track-back, .back-link, .select-pill, .stage-play, .pd-play, .np-play,
-    .np-ctl, .track-play, .project-play, .palette-play, .discover-play, .share-track-play, .version-add-btn,
-    .drawer-pin-btn, .cz-random, .cz-reset, .share-url-box button):hover:not(:disabled) {
+.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, .back-link, .pd-play, .np-play, .np-ctl, .track-play, .share-track-play, .version-add-btn, .drawer-pin-btn, .share-url-box button):hover:not(:disabled) {
   color: #111;
   background-color: transparent;
   box-shadow: none;
   filter: brightness(1.13);
 }
 
-.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, button.glass,
-    .tour-skip, .tour-actions button, .track-back, .back-link, .select-pill, .stage-play, .pd-play, .np-play,
-    .np-ctl, .track-play, .project-play, .palette-play, .discover-play, .share-track-play, .version-add-btn,
-    .drawer-pin-btn, .cz-random, .cz-reset, .share-url-box button):is(:active:not(:disabled), [aria-pressed='true'], .is-on, .is-active) {
+.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, .back-link, .pd-play, .np-play, .np-ctl, .track-play, .share-track-play, .version-add-btn, .drawer-pin-btn, .share-url-box button):is(:active:not(:disabled), [aria-pressed='true'], .is-on, .is-active) {
   border-image-source: var(--face-down);
   filter: none;
 }
 
-.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, button.glass,
-    .tour-skip, .tour-actions button, .track-back, .back-link, .select-pill, .stage-play, .pd-play, .np-play,
-    .np-ctl, .track-play, .project-play, .palette-play, .discover-play, .share-track-play, .version-add-btn,
-    .drawer-pin-btn, .cz-random, .cz-reset, .share-url-box button):disabled {
+.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, .back-link, .pd-play, .np-play, .np-ctl, .track-play, .share-track-play, .version-add-btn, .drawer-pin-btn, .share-url-box button):disabled {
   color: #6d6b66;
   opacity: 0.7;
 }
@@ -199,10 +170,7 @@ html.retro,
 }
 
 /* Play and pause are blue glass balls, like the O in the logo. */
-.retro :is(
-    .stage-play, .pd-play, .np-play, .track-play, .project-play, .palette-play, .discover-play, .share-track-play,
-    button.stage-stat-play
-  ):not(#_) {
+.retro :is(.pd-play, .np-play, .track-play, .share-track-play, .tile-play):not(#_) {
   color: #fff;
   background: url('/ui/ball.svg') center / 100% 100% no-repeat;
   border: 0;
@@ -210,26 +178,17 @@ html.retro,
   border-radius: 50%;
 }
 
-.retro :is(
-    .stage-play, .pd-play, .np-play, .track-play, .project-play, .palette-play, .discover-play, .share-track-play,
-    button.stage-stat-play
-  ):not(#_):hover:not(:disabled) {
+.retro :is(.pd-play, .np-play, .track-play, .share-track-play, .tile-play):not(#_):hover:not(:disabled) {
   color: #fff;
   border-radius: 50%;
 }
 
-.retro :is(
-    .stage-play, .pd-play, .np-play, .track-play, .project-play, .palette-play, .discover-play, .share-track-play,
-    button.stage-stat-play
-  ):not(#_):active:not(:disabled) {
+.retro :is(.pd-play, .np-play, .track-play, .share-track-play, .tile-play):not(#_):active:not(:disabled) {
   border-image: none;
   filter: brightness(0.82);
 }
 
-.retro :is(
-    .stage-play, .pd-play, .np-play, .track-play, .project-play, .palette-play, .discover-play, .share-track-play,
-    button.stage-stat-play
-  ):not(#_) svg {
+.retro :is(.pd-play, .np-play, .track-play, .share-track-play, .tile-play):not(#_) svg {
   filter: drop-shadow(0 1px 0 #06205f);
 }
 
@@ -256,66 +215,12 @@ html.retro,
 
 /* ---------- Boxes ---------- */
 
-.retro .rt-box {
-  background: var(--rt-box);
-  border: 1px solid var(--rt-rule);
-}
-
-.retro .rt-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 5px 9px;
-  background: var(--rt-bar);
-  color: var(--rt-bar-ink);
-  font-size: 14px;
-  font-weight: bold;
-}
-
-.retro .rt-bar a,
-.retro .rt-bar .rt-link,
-.retro .rt-note a,
-.retro .rt-promo a,
 .retro .rt-tabs button {
   color: var(--rt-tab-link);
 }
 
-.retro .rt-bar a:hover,
-.retro .rt-bar .rt-link:hover,
-.retro .rt-note a:hover,
-.retro .rt-promo a:hover,
 .retro .rt-tabs button:hover {
   color: #b32d00;
-}
-
-.retro .rt-row {
-  display: flex;
-  gap: 12px;
-  padding: 11px;
-}
-
-.retro .rt-row + .rt-row {
-  border-top: 1px dashed var(--rt-rule);
-}
-
-.retro .rt-thumb {
-  flex: none;
-  width: 84px;
-  height: 84px;
-  object-fit: cover;
-  border: 4px solid #f3f2ee;
-}
-
-.retro .rt-note,
-.retro .rt-promo {
-  padding: 10px 12px;
-  color: #1a1a1a;
-  background: var(--rt-note);
-}
-
-.retro .rt-promo {
-  background: var(--rt-promo);
 }
 
 /* ---------- Tabs ---------- */
@@ -394,11 +299,6 @@ html.retro,
   accent-color: #1c49c9;
 }
 
-.retro .rt-error {
-  color: #ff8d80;
-  font-weight: bold;
-}
-
 /* Fingers need more room than a 2005 mouse did. */
 @media (pointer: coarse) {
   .retro .btn,
@@ -411,28 +311,12 @@ html.retro,
 /* ---------- The app's own pieces ---------- */
 
 /* Square off everything that was a pill or a rounded card. Suns, planets, dots and avatars stay round. */
-.retro :is(.modal-panel, .palette-panel, .palette-quick, .palette-quick-icon, .palette-row, .palette-row-main,
-    .palette-thumb, .palette-folder-icon, .side-item, .side-badge, .profile-btn, .search-trigger, .toast, .drop-veil-card,
-    .customize-panel, .cz-preset, .cz-preset-art, .drawer-wave-card, .version-row, .version-badge,
-    .active-version-pill, .version-upload-box, .drawer-share-card, .drawer-file-box, .drawer-rate, .form-error,
-    .inline-notice, .cover-choice, .upload-dropzone, .upload-list, .record-preview-card,
-    .record-preview-cover, .share-preview, .share-preview-art, .share-link-box, .share-paused-note,
-    .share-stat-grid > div, .share-settings, .share-setup-card, .setting-icon, .profile-preview, .entry-field,
-    .entry-progress span, .stage-profile, .player-dock, .pd-cover, .pd-error, .np-sheet, .np-art-frame,
-    .np-card, .np-loop-times > div, .np-note, .share-hero-art, .share-hero-art-wrap::before, .share-art-badge,
-    .share-track-main, .share-cta, .lock-card, .discover-card, .discover-cover, .discover-kind,
-    .stage-search.glass, .stage-search-results button, .stage-stats.glass, .stage-stat,
-    .stage-stat-row, .stage-stat-main, .stage-stat-cover, .stage-zoom-hint, .tour-card, .tag-pill, .trash-panel, .project-cover-wrap, .project-tag,
-    .project-hero-cover, .project-share-strip, .track-table.card-table, .track-row, .track-cover,
-    .track-cover-wrap, .version-pill, .project-chip, .filter-search, .empty-panel, .share-summary-strip,
-    .share-card, .share-thumb, .status-pill, .share-url-box, .track-wave-card, .track-rate-control,
-    .drawer-cover) {
+.retro :is(.modal-panel, .toast, .drop-veil-card, .drawer-wave-card, .version-row, .version-badge, .active-version-pill, .version-upload-box, .drawer-share-card, .drawer-file-box, .form-error, .inline-notice, .cover-choice, .upload-dropzone, .upload-list, .share-preview, .share-preview-art, .share-link-box, .share-paused-note, .share-stat-grid > div, .share-settings, .share-setup-card, .setting-icon, .profile-preview, .entry-field, .entry-progress span, .player-dock, .pd-cover, .pd-error, .np-sheet, .np-art-frame, .np-card, .np-loop-times > div, .np-note, .share-hero-art, .share-hero-art-wrap::before, .share-art-badge, .share-track-main, .share-cta, .lock-card, .tag-pill, .trash-panel, .project-hero-cover, .project-share-strip, .track-table.card-table, .track-row, .track-cover, .track-cover-wrap, .version-pill, .project-chip, .empty-panel, .share-summary-strip, .share-card, .share-thumb, .status-pill, .share-url-box, .track-wave-card, .drawer-cover) {
   border-radius: 0;
 }
 
 /* Flat dark boxes instead of glass. */
-.retro :is(.modal-panel, .palette-panel, .customize-panel, .stage-profile, .np-sheet, .stage-search.glass,
-    .stage-stats.glass, .stage-zoom-hint, .tour-card, .track-drawer, .drop-veil-card, .lock-card, .toast) {
+.retro :is(.modal-panel, .np-sheet, .track-drawer, .drop-veil-card, .lock-card, .toast) {
   color: var(--rt-text);
   background: var(--rt-box);
   border: 1px solid var(--rt-rule);
@@ -441,27 +325,27 @@ html.retro,
   -webkit-backdrop-filter: none;
 }
 
-.retro :is(.modal-backdrop, .palette-backdrop, .np-backdrop) {
+.retro :is(.modal-backdrop, .np-backdrop) {
   background: rgb(0 0 0 / 62%);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 
 /* Grey title bars. */
-.retro :is(.modal-head, .cz-head) {
+.retro :is(.modal-head) {
   align-items: center;
   padding: 6px 7px 6px 11px;
   color: var(--rt-bar-ink);
   background: var(--rt-bar);
 }
 
-.retro :is(.modal-head, .cz-head) h2 {
+.retro :is(.modal-head) h2 {
   color: inherit;
   font-size: 15px;
   font-weight: bold;
 }
 
-.retro :is(.modal-head, .cz-head) p {
+.retro :is(.modal-head) p {
   margin-top: 2px;
   color: #3d3c39;
   font-size: 12px;
@@ -471,11 +355,7 @@ html.retro,
 .retro .modal-foot { padding: 0 12px 12px; }
 
 /* White boxes you type in. */
-.retro :is(
-    .field input, .field textarea, .field select, .drawer-field input, .drawer-field select, .notes-area,
-    .version-note-input, .upload-title-input, .entry-field input, .stage-search-field input, .palette-search
-    input, .filter-search input
-  ):not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']) {
+.retro :is(.field input, .field textarea, .field select, .drawer-field input, .drawer-field select, .notes-area, .version-note-input, .upload-title-input, .entry-field input):not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']) {
   color: #111;
   color-scheme: light;
   background-color: #fff;
@@ -509,28 +389,13 @@ html.retro,
 .retro .entry-progress span { height: 6px; }
 .retro .entry-page h1 { margin-bottom: 14px; }
 .retro .entry-page p { font-size: 13px; }
-.retro .entry-link, .retro .stage-profile > button:not(.stage-profile-id) {
+.retro .entry-link {
   color: var(--rt-link);
   font-size: 13px;
   font-weight: 400;
   text-decoration: underline;
 }
-.retro .entry-link:hover, .retro .stage-profile > button:not(.stage-profile-id):hover { color: var(--rt-link-hot); }
-
-/* Home screen */
-.retro .glass-round { width: 34px; height: 34px; }
-.retro .stage-tools { gap: 6px; }
-.retro .glass:hover, .retro .glass:active { transform: none; }
-.retro .stage-meta strong { font-size: 13px; }
-.retro .stage-search-results button:hover { background: var(--rt-box-2); }
-
-/* Tour */
-.retro .tour-card { padding: 14px; }
-.retro .tour-card h2 { font-size: 18px; }
-.retro .tour-card p { font-size: 13px; }
-.retro .tour-card::before, .retro .tour-card::after { background: var(--rt-bar); box-shadow: none; }
-.retro .tour-skip { min-height: 32px; padding: 0 12px; font-size: 13px; font-weight: 400; }
-.retro .tour-actions button { height: 32px; font-size: 13px; }
+.retro .entry-link:hover { color: var(--rt-link-hot); }
 
 /* Player: a grey bar across the bottom, so its own text goes dark. */
 .retro .player-dock {
@@ -552,15 +417,8 @@ html.retro,
 .retro input[type='range']::-webkit-slider-thumb { border-radius: 0; }
 .retro input[type='range']::-moz-range-track { border-radius: 0; }
 .retro input[type='range']::-moz-range-thumb { border-radius: 0; }
-.retro .player-dock-wrap,
-.retro .app-shell.has-stage .player-dock-wrap { bottom: 0; padding-inline: 0; }
+.retro .player-dock-wrap { bottom: 0; padding-inline: 0; }
 .retro .player-dock { width: 100%; max-width: none; padding: 8px max(18px, 50% - 540px); }
-.retro .player-dock .star.is-on { color: #a35400; }
-
-/* The grid's Add button sits above the player. */
-.retro .app-shell:has(.player-dock) .is-grid .stage-center { top: calc(100% - 122px); }
-/* So do the zoom buttons. */
-.retro .app-shell:has(.player-dock) .stage-zoom { bottom: 128px; }
 
 /* The small player, while the mouse is elsewhere: no bar, just cover, title, buttons and waveform.
    The buttons stay in the middle, so nothing jumps sideways when you reach for them. */
@@ -588,7 +446,7 @@ html.retro,
   .retro .is-compact .pd-left { justify-content: flex-end; }
   .retro .is-compact .pd-cover { width: 40px; height: 40px; }
   .retro .is-compact .pd-title { font-size: 13px; }
-  .retro .is-compact :is(.pd-sub, .pd-rate, .pd-time, .pd-right) { display: none; }
+  .retro .is-compact :is(.pd-sub, .pd-time, .pd-right) { display: none; }
   .retro .is-compact .pd-center { gap: 4px; }
   .retro .is-compact .pd-progress-row { justify-content: center; }
   .retro .is-compact .pd-progress-row > * { flex: 0 1 320px; }
@@ -597,71 +455,38 @@ html.retro,
 }
 
 /* Panels that used to be cream. */
-.retro :is(.project-share-strip, .empty-panel, .share-summary-strip,
-    .share-card.is-paused, .np-card, .search-trigger, .discover-card:hover) { background: var(--rt-box); }
-.retro :is(.side-item, .profile-btn):hover { background: var(--rt-box-2); }
-.retro :is(.topbar, .drop-veil) { background: var(--bg-deep); backdrop-filter: none; -webkit-backdrop-filter: none; }
-.retro .topbar { border-bottom: 1px solid var(--rt-rule); }
-.retro .btn:is(.topbar-record, .topbar-upload) { padding: 0 8px; }
+.retro :is(.project-share-strip, .empty-panel, .share-summary-strip, .share-card.is-paused, .np-card) { background: var(--rt-box); }
+.retro :is(.drop-veil) { background: var(--bg-deep); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .retro :is(.status-pill.is-live) { color: #7fd0ae; }
 .retro .drawer-pin-btn.drawer-pin-btn { width: auto; height: 28px; padding: 0 6px; font-weight: 400; }
-/* The player is one bar across the whole window; the slide-out sidebar opens over it. */
+/* The player is one bar across the whole window. */
 .retro .player-dock-wrap { left: 0; }
-.retro .sidebar { z-index: 70; }
 /* One box per field, not a field inside a box. */
-.retro :is(.filter-search, .palette-search, .select-pill):not(#_) { background: none; border: 0; border-image: none; padding-inline: 0; }
-.retro .palette-search:not(#_) { padding-inline: 16px; }
-.retro .select-pill > svg:last-child { display: none; }
-.retro .select-pill select { width: auto; }
-.retro .select-pill { color: var(--ink); }
 .retro .share-hero-art-wrap::before { display: none; }
 .retro .share-hero-art { transform: none; border-radius: 0; box-shadow: none; }
 @media (pointer: coarse) {
   .retro select:not(#_) { height: 40px; padding-right: 32px; font-size: 16px; text-overflow: ellipsis; background-position: right center; background-size: 26px 100%; }
-  .retro .social-search :is(input, .btn):not(#_) { height: 44px; }
-  .retro .social-search .btn { flex: none; }
-}
-
-/* Leave room for the home screen's buttons beside the wide logo. */
-@media (max-width: 480px) {
-  .retro .app-shell .stage-top .logo-img { height: 31px; }
-  .retro .app-shell .stage-tools { gap: 5px; }
 }
 
 /* ---------- 2005 portal: framed boxes with coloured title bars ---------- */
 
 /* Blue bars on boxes and windows. Orange marks the ones worth a look. Text on orange stays dark to read. */
-.retro :is(.rt-bar, .modal-head, .cz-head) { color: #fff; background: var(--rt-blue); text-shadow: 1px 1px 0 #123a75; }
-.retro .rt-bar.is-orange { color: #241200; background: var(--rt-orange); text-shadow: none; }
-.retro :is(.modal-head, .cz-head) p { color: #fff; }
-.retro .rt-bar :is(a, .rt-link) { color: #fff; }
-.retro .rt-bar :is(a, .rt-link):hover { color: #ffe08a; }
+.retro :is(.modal-head) { color: #fff; background: var(--rt-blue); text-shadow: 1px 1px 0 #123a75; }
+.retro :is(.modal-head) p { color: #fff; }
 
 /* A light line, a gap, then a blue or orange line. */
-.retro :is(.rt-box, .modal-panel, .palette-panel, .customize-panel, .stage-stats.glass, .stage-profile, .tour-card, .lock-card) {
+.retro :is(.modal-panel, .lock-card) {
   border: 2px solid #4c8ddc;
   outline: 1px solid #e8eefb;
 }
-.retro .rt-box.is-orange { border-color: #f8901c; }
-.retro .rt-promo { background: #fff6e6; border: 2px solid #f8901c; outline: 1px solid #fff; }
-.retro .rt-promo h3 { color: #a84600; }
-
-/* Square bullets. */
-.retro .rt-bullets { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
-.retro .rt-bullets li { position: relative; padding-left: 14px; }
-.retro .rt-bullets li::before { content: ''; position: absolute; left: 0; top: .42em; width: 7px; height: 7px; background: #f8901c; border: 1px solid #b65a00; }
 
 /* Library, albums, shared songs and Discover: one framed page floating in space. */
 .retro body { background: var(--bg-deep); }
-.retro :is(.share-page, .share-root, .discover-page, .app-shell) { background: none; }
-.retro .app-content { padding: 20px 20px 150px; }
-.retro .topbar { position: relative; height: auto; max-width: 1040px; margin: 0 auto; padding: 7px 10px; background: var(--rt-bar); border: 0; }
-.retro .portal-head { max-width: 1040px; margin: 0 auto; padding-top: 18px; }
-.retro .search-trigger:not(#_) { height: 28px; min-width: 200px; color: #55534e; background: #fff; border: 2px solid; border-color: #6f6d68 #dedcd6 #dedcd6 #6f6d68; }
-.retro .topbar .crumbs { color: #1a1a1a; }
+.retro :is(.share-page, .share-root, .app-shell) { background: none; }
+.retro .app-content { padding: 0 20px 150px; }
+.retro .portal-head { width: calc(100% - 40px); max-width: 1040px; margin: 0 auto; padding-top: 18px; }
 .retro .app-content > .view-stage > .view,
-.retro .share-main,
-.retro .discover-main {
+.retro .share-main {
   box-sizing: border-box;
   width: 100%;
   max-width: 1040px;
@@ -671,7 +496,7 @@ html.retro,
   border: 2px solid #4c8ddc;
   outline: 1px solid #e8eefb;
 }
-.retro :is(.share-main, .discover-main) { width: calc(100% - 28px); }
+.retro :is(.share-main) { width: calc(100% - 28px); }
 .retro :is(.public-nav, .public-footer) { box-sizing: border-box; width: calc(100% - 28px); max-width: 1040px; margin-inline: auto; padding: 14px 0; border: 0; background: none; }
 
 /* Section headings become title bars. */
@@ -683,33 +508,23 @@ html.retro,
   color: #fff;
   background: var(--rt-blue);
 }
-.retro :is(.library-pinned, .share-tracklist) .section-head { background: var(--rt-orange); }
+.retro :is(.share-tracklist) .section-head { background: var(--rt-orange); }
 .retro .section-head :is(h2, .muted) { margin: 0; color: #fff; font-size: 14px; text-shadow: 1px 1px 0 #123a75; }
-.retro :is(.library-pinned, .share-tracklist) .section-head :is(h2, .muted) { color: #241200; text-shadow: none; }
+.retro :is(.share-tracklist) .section-head :is(h2, .muted) { color: #241200; text-shadow: none; }
 .retro .section-head .btn { height: 24px; padding: 0 4px; font-size: 12px; }
 .retro .eyebrow { display: none; }
 
-.retro .library-section > .project-grid + .section-head { margin-top: 18px; }
-
 /* Album cards and rows. */
-.retro .discover-card { text-decoration: none; }
-.retro .discover-card :is(p, span) { color: var(--rt-text); }
 .retro .track-row .track-title { color: var(--rt-link); text-decoration: underline; }
-.retro .project-grid { gap: 14px; }
-.retro .project-card, .retro .discover-card { padding: 8px; background: var(--rt-box-2); border: 1px solid var(--rt-rule); border-radius: 0; box-shadow: none; }
-.retro :is(.project-card, .discover-card):hover { transform: none; border-color: #f8901c; }
-.retro .project-card :is(h3), .retro .discover-card h2 { color: var(--rt-link); text-decoration: underline; }
-.retro :is(.project-cover-wrap, .project-hero-cover, .discover-cover, .share-hero-art-wrap) { border: 4px solid #f3f2ee; outline: 1px solid #2c70c8; border-radius: 0; box-shadow: none; background: #f3f2ee; }
-.retro :is(.project-cover-wrap, .project-hero-cover, .discover-cover) img { border-radius: 0; transform: none; }
-.retro .project-hero h1, .retro .track-stage .project-hero-copy h1, .retro .share-hero h1, .retro .discover-hero h1 { font-size: 26px; line-height: 1.2; }
+.retro :is(.project-hero-cover, .share-hero-art-wrap) { border: 4px solid #f3f2ee; outline: 1px solid #2c70c8; border-radius: 0; box-shadow: none; background: #f3f2ee; }
+.retro :is(.project-hero-cover) img { border-radius: 0; transform: none; }
+.retro .project-hero h1, .retro .share-hero h1 { font-size: 26px; line-height: 1.2; }
 .retro .track-row { border-bottom: 1px dashed var(--rt-rule); }
 .retro .track-row:nth-child(even) { background: rgb(255 255 255 / 3%); }
-.retro .track-stage .track-stage-inner { box-sizing: border-box; max-width: 1040px; padding: 18px; background: var(--rt-box); border: 2px solid #4c8ddc; outline: 1px solid #e8eefb; }
-.retro .track-stage :is(.track-wave-card, .track-table.card-table, .project-share-strip) { background: var(--rt-box-2); border: 1px solid var(--rt-rule); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; }
 .retro .inline-icon { color: var(--rt-dim); }
 
 /* No soft shadows, slides or fades between states: things just change. */
-.retro :is(.project-card, .project-cover-wrap img, .discover-card, .btn, .icon-btn, .track-row, .rt-link) { transition: none; }
+.retro :is(.btn, .icon-btn, .track-row, .rt-link) { transition: none; }
 
 /* Ordinary scrollbars were chunky. */
 @media (pointer: fine) {
@@ -719,22 +534,14 @@ html.retro,
 }
 
 @media (max-width: 640px) {
-  .retro .app-content { padding: 12px 8px 150px; }
-  .retro :is(.topbar, .portal-head) { margin-inline: 8px; }
-  .retro .app-content > .view-stage > .view, .retro .share-main, .retro .discover-main, .retro .track-stage .track-stage-inner { padding: 10px; }
+  .retro .app-content { padding: 0 8px 150px; }
+  .retro .portal-head { width: calc(100% - 16px); }
+  .retro .app-content > .view-stage > .view, .retro .share-main { padding: 10px; }
 }
-.retro .track-stage-scrim { display: none; }
 .retro .wave-bar { border-radius: 0; }
-.retro .record-big {
-  color: #fff;
-  background: radial-gradient(ellipse 70% 42% at 50% 24%, rgb(255 255 255 / 75%), transparent 100%), radial-gradient(circle at 50% 78%, #ff7a5c, #d61f10 55%, #7d0a04);
-  border: 3px solid #f3f2ee;
-  box-shadow: none;
-}
 @media (max-width: 640px) {
   .retro .section-head { flex-direction: row; flex-wrap: wrap; justify-content: space-between; text-align: left; }
   .retro .section-head .btn { height: 32px; padding: 0 6px; }
-  .retro .track-stage-scroll { overflow-x: hidden; padding-inline: 12px; }
   .retro .project-hero-cover { width: 100%; max-width: none; }
 }
 
@@ -742,9 +549,6 @@ html.retro,
   .retro .wave { gap: 1px; }
   .retro .wave-bar { min-width: 0; }
 }
-.retro .stage-stats-head { align-items: center; margin-bottom: 14px; padding: 8px 10px; background: var(--rt-blue); }
-.retro .stage-stats-head :is(h2, p) { margin: 0; color: #fff; text-shadow: 1px 1px 0 #123a75; }
-.retro .stage-stats-head h2 { font-size: 18px; line-height: 1.3; letter-spacing: 0; }
 @media (max-width: 640px) {
   .retro .public-nav { flex-wrap: wrap; gap: 8px; }
   .retro .public-nav .logo-img { height: 30px; }

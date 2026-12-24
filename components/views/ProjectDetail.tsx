@@ -10,7 +10,6 @@ import {
   Play,
   Plus,
   Share2,
-  Star,
   Trash2,
   Upload,
   Users,
@@ -18,7 +17,6 @@ import {
 import { memo } from 'react';
 import {
   cn,
-  combinedRatingOf,
   formatLongDuration,
   formatNumber,
   formatRelative,
@@ -74,12 +72,11 @@ export const ProjectDetail = memo(function ProjectDetail({
   const totalDuration = sumDuration(tracks);
   const plays = tracks.reduce((sum, t) => sum + t.plays, 0);
   const listeners = tracks.reduce((sum, t) => sum + t.listeners, 0);
-  const rating = combinedRatingOf(tracks);
   return (
     <div className="view project-detail-view">
       <div className="detail-topline">
         <button type="button" className="back-link" onClick={onBack}>
-          <ArrowLeft size={16} /> {folder ? folder.name : 'All projects'}
+          <ArrowLeft size={16} /> My Music
         </button>
         <span className="eyebrow">[ project ]</span>
       </div>
@@ -122,14 +119,6 @@ export const ProjectDetail = memo(function ProjectDetail({
             <span className="inline-icon">
               <Users size={13} /> {formatNumber(listeners)} listeners
             </span>
-            {rating.count > 0 ? (
-              <>
-                <i />
-                <span className="inline-icon" title="Every star from every track in this project">
-                  <Star size={13} /> {rating.avg.toFixed(1)} · {pluralize(rating.count, 'rating')}
-                </span>
-              </>
-            ) : null}
           </div>
 
           <div className="project-hero-actions">
@@ -153,7 +142,7 @@ export const ProjectDetail = memo(function ProjectDetail({
               onClick={onTogglePinProject}
               aria-label={project.pinned ? 'Unpin project' : 'Pin project'}
               aria-pressed={!!project.pinned}
-              title={project.pinned ? 'Unpin project' : 'Pin to the top of your library'}
+              title={project.pinned ? 'Unpin project' : 'Pin to the top of your music'}
             >
               <Pin size={16} fill={project.pinned ? 'currentColor' : 'none'} />
             </button>
@@ -179,7 +168,6 @@ export const ProjectDetail = memo(function ProjectDetail({
                 <small>
                   {share.plays.toLocaleString()} plays · {share.listeners.toLocaleString()} listeners
                   {share.hasPassword ? ' · Password protected' : ''}
-                  {share.listed ? ' · On Discover' : ''}
                 </small>
               </span>
               <span className="project-share-link">
@@ -204,7 +192,7 @@ export const ProjectDetail = memo(function ProjectDetail({
         <div className="section-head">
           <div>
             <span className="eyebrow">[ tracklist ]</span>
-            <h2>{pluralize(tracks.length, 'track')} in this room</h2>
+            <h2>{pluralize(tracks.length, 'track')}</h2>
           </div>
           <div className="section-head-actions">
             <button type="button" className="btn btn-outline btn-sm" onClick={() => onUpload()}>
@@ -233,7 +221,7 @@ export const ProjectDetail = memo(function ProjectDetail({
                 <Upload size={22} />
               </span>
               <h2>No tracks here yet.</h2>
-              <p>Upload an audio file, or record an idea straight into this project.</p>
+              <p>Add audio files and they show up here, in order.</p>
               <button type="button" className="btn btn-primary" onClick={() => onUpload()}>
                 <Upload size={16} /> Add first track
               </button>

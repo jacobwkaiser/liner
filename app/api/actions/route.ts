@@ -50,15 +50,6 @@ export async function POST(request: Request) {
 
   try {
     switch (action) {
-      case 'setRating': {
-        // Your own 1–5 star rating. 0 clears it.
-        const track = db.tracks.find((t) => t.id === body.trackId && !t.deletedAt);
-        if (!track) throw new ActionError('Track not found.', 404);
-        const stars = Math.round(Number(body.rating));
-        track.rating = Number.isFinite(stars) && stars > 0 ? Math.min(5, Math.max(1, stars)) : 0;
-        break;
-      }
-
       case 'togglePinTrack': {
         const track = db.tracks.find((t) => t.id === body.trackId && !t.deletedAt);
         if (!track) throw new ActionError('Track not found.', 404);
@@ -116,10 +107,6 @@ export async function POST(request: Request) {
         if (typeof patch.notes === 'string') track.notes = patch.notes.slice(0, 4000);
         if (typeof patch.musicalKey === 'string') track.musicalKey = patch.musicalKey.slice(0, 30);
         if (typeof patch.artwork === 'string') track.artwork = patch.artwork.slice(0, 300);
-        if (typeof patch.rating === 'number') {
-          const stars = Math.round(patch.rating);
-          track.rating = Number.isFinite(stars) && stars > 0 ? Math.min(5, Math.max(1, stars)) : 0;
-        }
         if ('bpm' in patch) {
           const bpm = patch.bpm === null || patch.bpm === '' ? null : Number(patch.bpm);
           track.bpm = bpm && Number.isFinite(bpm) && bpm > 20 && bpm < 300 ? Math.round(bpm) : null;
@@ -297,9 +284,9 @@ export async function POST(request: Request) {
         const { share, isNew } = ensureShare(db, targetType, targetId, now);
         share.active = true;
         if (typeof options.allowDownload === 'boolean') share.allowDownload = options.allowDownload;
-        if (typeof options.listed === 'boolean') share.listed = options.listed;
         if (typeof options.password === 'string') {
           setPassword(share, options.password);
+          if (share.passwordHash) share.listed = false;
         }
         if (isNew) {
           pushActivity(db, now, {
@@ -319,7 +306,6 @@ export async function POST(request: Request) {
         if (!share) throw new ActionError('Share link not found.', 404);
         const patch = (body.patch ?? {}) as Record<string, unknown>;
         if (typeof patch.allowDownload === 'boolean') share.allowDownload = patch.allowDownload;
-        if (typeof patch.listed === 'boolean') share.listed = patch.listed;
         if (typeof patch.active === 'boolean') {
           share.active = patch.active;
           if (!share.active) share.listed = false;
@@ -329,6 +315,7 @@ export async function POST(request: Request) {
             setPassword(share, null);
           } else if (typeof patch.password === 'string') {
             setPassword(share, patch.password);
+            share.listed = false;
           }
         }
         break;

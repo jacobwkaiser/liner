@@ -4,7 +4,7 @@ import { buildSharePayload, publicOwner } from './share';
 import { findShare, readDb, verifyPassword } from './store';
 import { FILE_URL, SUPABASE_URL } from './supabase/config';
 import { serverSupabase } from './supabase/server';
-import type { DiscoverItem, PublicOwner, PublicTrack, SharePayload } from './types';
+import type { PublicOwner, PublicTrack, SharePayload } from './types';
 
 /**
  * Everything a listener does with a share link. The database checks the link and its password;
@@ -104,41 +104,4 @@ export async function openShare(token: string, password?: string): Promise<Opene
   }
   const payload = toPayload(data as ShareInfo);
   return payload ? { status: 'ok', payload } : { status: 'missing' };
-}
-
-function toDiscoverItem(payload: SharePayload): DiscoverItem {
-  return {
-    token: payload.share.token,
-    targetType: payload.share.targetType,
-    title: payload.project.title,
-    description: payload.project.description,
-    artwork: payload.project.artwork,
-    creator: payload.owner,
-    trackCount: payload.tracks.length,
-    duration: payload.tracks.reduce((sum, t) => sum + t.duration, 0),
-    plays: payload.share.plays,
-    listeners: payload.share.listeners,
-    passwordProtected: false,
-    previewTracks: payload.tracks.slice(0, 3).map((t) => ({ title: t.title, duration: t.duration })),
-    createdAt: payload.share.createdAt,
-  };
-}
-
-/** Links their owners chose to list. Never includes password-protected ones. */
-export async function discoverItems(demo: boolean): Promise<DiscoverItem[]> {
-  let payloads: (SharePayload | null)[] = [];
-  if (demo) {
-    const db = await readDb();
-    payloads = db.shares
-      .filter((s) => s.active && s.listed && !s.passwordHash)
-      .map((s) => buildSharePayload(db, s, publicOwner(db.user)));
-  } else if (SUPABASE_URL) {
-    const { data, error } = await (await serverSupabase()).rpc('list_discover');
-    if (error) throw error;
-    payloads = (data as ShareInfo[]).map(toPayload);
-  }
-  return payloads
-    .filter((p): p is SharePayload => !!p && p.tracks.length > 0)
-    .map(toDiscoverItem)
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }

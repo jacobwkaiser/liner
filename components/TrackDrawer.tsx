@@ -36,7 +36,6 @@ import {
 import type { LibraryData, Track, TrackVersion } from '@/lib/types';
 import type { PlayerController } from '@/lib/useAudioPlayer';
 import type { ToastTone } from '@/lib/views';
-import { StarRating } from './StarRating';
 import { Waveform } from './Waveform';
 
 type TrackDrawerProps = {
@@ -244,7 +243,7 @@ export function TrackDrawer({
             onClick={() => void runAction('togglePinTrack', { trackId: track.id }, track.pinned ? 'Unpinned' : 'Pinned to the top')}
             aria-label={track.pinned ? 'Unpin track' : 'Pin track'}
             aria-pressed={!!track.pinned}
-            title={track.pinned ? 'Unpin track' : 'Pin to the top of your library'}
+            title={track.pinned ? 'Unpin track' : 'Pin to the top of your music'}
           >
             <Pin size={16} fill={track.pinned ? 'currentColor' : 'none'} />
             <span>{track.pinned ? 'Pinned' : 'Pin'}</span>
@@ -284,20 +283,6 @@ export function TrackDrawer({
                 <button type="button" className="btn btn-outline btn-sm" onClick={() => onShare(track.id)}>
                   <Link2 size={14} /> Share
                 </button>
-                <span className="drawer-rate" title="Your rating. Click the same star again to clear it.">
-                  <StarRating
-                    value={track.rating ?? 0}
-                    onChange={(next) =>
-                      void runAction(
-                        'setRating',
-                        { trackId: track.id, rating: next },
-                        next > 0 ? `Rated ${next} star${next > 1 ? 's' : ''}` : 'Rating cleared',
-                      )
-                    }
-                    size={15}
-                    label={`Rate ${track.title} from 1 to 5 stars`}
-                  />
-                </span>
                 <button
                   type="button"
                   className="icon-btn bordered danger-hover"

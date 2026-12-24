@@ -158,23 +158,3 @@ export function originalFileName(item: { originalFileName?: string; audioUrl: st
   const name = item.originalFileName?.trim();
   return name || fileNameFromUrl(item.audioUrl);
 }
-
-export type RatingLike = { rating?: number; ratingsSum?: number; ratingsCount?: number };
-
-/** All stars for one track: your own rating plus the ratings from listeners. */
-export function combinedRating(track: RatingLike): { avg: number; count: number } {
-  const count = (track.ratingsCount ?? 0) + (track.rating ? 1 : 0);
-  const sum = (track.ratingsSum ?? 0) + (track.rating ?? 0);
-  return { avg: count > 0 ? sum / count : 0, count };
-}
-
-/** All stars across a list of tracks, so a project shows one combined rating. */
-export function combinedRatingOf(tracks: RatingLike[]): { avg: number; count: number } {
-  let sum = 0;
-  let count = 0;
-  for (const t of tracks) {
-    sum += (t.ratingsSum ?? 0) + (t.rating ?? 0);
-    count += (t.ratingsCount ?? 0) + (t.rating ? 1 : 0);
-  }
-  return { avg: count > 0 ? sum / count : 0, count };
-}

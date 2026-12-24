@@ -53,7 +53,7 @@ export function SharesView({
         <div>
           <span className="eyebrow">[ share links ]</span>
           <h1>
-            Your music, <em>on your terms.</em>
+            Shared Links
           </h1>
           <p className="page-lede">
             Send a private link to a friend or collaborator. Add a password, see who listens, and pause a link whenever you
@@ -62,7 +62,7 @@ export function SharesView({
         </div>
         <div className="page-head-actions">
           <button type="button" className="btn btn-primary" onClick={onGoProjects}>
-            <Link2 size={16} /> Share a project
+            <Link2 size={16} /> Share Something
           </button>
         </div>
       </header>
@@ -83,7 +83,7 @@ export function SharesView({
           <span>Total listeners</span>
         </div>
         <p>
-          <Lock size={13} /> Links are private. They only show up for others if you post the song on Social.
+          <Lock size={13} /> Links are private. Only people you send one to can listen.
         </p>
       </div>
 
@@ -128,7 +128,7 @@ export function SharesView({
                   <div className="share-title-wrap">
                     <span className="eyebrow">[ {kindLabel.toLowerCase()} ]</span>
                     <h3>{title}</h3>
-                    <small>{exists ? subtitle : 'The shared item was removed from your library'}</small>
+                    <small>{exists ? subtitle : 'The shared item is no longer in your music'}</small>
                   </div>
                   <span className={`status-pill ${share.active ? 'is-live' : 'is-off'}`}>
                     <i /> {share.active ? 'Live' : 'Paused'}
@@ -156,10 +156,6 @@ export function SharesView({
                   <div>
                     <strong>{share.hasPassword ? 'On' : 'Off'}</strong>
                     <span>Password</span>
-                  </div>
-                  <div>
-                    <strong>{share.listed ? 'Posted' : 'Not posted'}</strong>
-                    <span>Social</span>
                   </div>
                 </div>
 
@@ -210,7 +206,7 @@ export function SharesView({
           <h2>No share links yet.</h2>
           <p>Open a project or track and press Share. You can protect it with a password before sending it out.</p>
           <button type="button" className="btn btn-primary" onClick={onGoProjects}>
-            Go to projects
+            Go to My Music
           </button>
         </div>
       )}

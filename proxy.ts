@@ -24,5 +24,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/', '/discover', '/s/:path*', '/api/((?!media/|cover/).*)'],
+  matcher: ['/', '/s/:path*', '/api/((?!media/|cover/).*)'],
 };

@@ -83,7 +83,7 @@ export function ProfileModal({ profile, onClose, onSave }: ProfileModalProps) {
     <Modal
       eyebrow="[ profile ]"
       title="Edit your profile"
-      description="Your photo, name and handle show on your orbit and on links you share."
+      description="Your photo, name and handle show on links you share."
       onClose={onClose}
       size="md"
       footer={

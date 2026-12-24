@@ -5,8 +5,7 @@ import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiAction, apiDemo, apiLibrary, apiProfile, errorMessage } from '@/lib/client';
 import { copyToClipboard } from '@/lib/clipboard';
-import { cn, tracksForProject } from '@/lib/format';
-import { openLooks } from '@/lib/customize';
+import { cn } from '@/lib/format';
 import { browserSupabase } from '@/lib/supabase/browser';
 import type { Account, LibraryData, SharePublic, Track } from '@/lib/types';
 import { useAudioPlayer } from '@/lib/useAudioPlayer';
@@ -14,15 +13,11 @@ import type { ToastTone, View } from '@/lib/views';
 import { Modal } from './Modal';
 import { Onboarding, type AccountNotice } from './Onboarding';
 import { Player } from './Player';
-import { Sidebar } from './Sidebar';
-import { Topbar } from './Topbar';
 import type { ProjectFormValues } from './modals/ProjectModal';
-import { SocialView } from './views/SocialView';
 import { LogoSpinner } from './Logo';
 import { PortalNav } from './PortalNav';
 import { PageSky } from './views/SpaceBackdrop';
-import { StageView } from './views/StageView';
-import { LibraryView } from './views/LibraryView';
+import { MusicView } from './views/MusicView';
 import { ProjectDetail } from './views/ProjectDetail';
 import { TrackDetail } from './views/TrackDetail';
 import { SharesView } from './views/SharesView';
@@ -31,13 +26,14 @@ import { TrashView } from './views/TrashView';
 // Panels and dialogs load only when they are needed, so the first screen starts faster.
 const TrackDrawer = dynamic(() => import('./TrackDrawer').then((m) => m.TrackDrawer), { ssr: false });
 const ProjectModal = dynamic(() => import('./modals/ProjectModal').then((m) => m.ProjectModal), { ssr: false });
-const RecordModal = dynamic(() => import('./modals/RecordModal').then((m) => m.RecordModal), { ssr: false });
 const ProfileModal = dynamic(() => import('./modals/ProfileModal').then((m) => m.ProfileModal), { ssr: false });
-const SearchPalette = dynamic(() => import('./modals/SearchPalette').then((m) => m.SearchPalette), { ssr: false });
 const ShareModal = dynamic(() => import('./modals/ShareModal').then((m) => m.ShareModal), { ssr: false });
 const UploadModal = dynamic(() => import('./modals/UploadModal').then((m) => m.UploadModal), { ssr: false });
 
-export type ConfirmState = {
+/** Anything open on top of the page. Shortcuts and dropped files wait until it closes. */
+const OVERLAYS = '.modal-overlay, .np-overlay, .track-drawer';
+
+type ConfirmState = {
   title: string;
   message: string;
   confirmLabel: string;
@@ -53,14 +49,12 @@ export default function Workspace() {
   const [signedOut, setSignedOut] = useState(false);
   // Set when someone arrives from an account email: to pick a new password, or with a bad link.
   const [notice, setNotice] = useState<AccountNotice>(null);
-  const [entry, setEntry] = useState<'reveal' | 'tour' | 'ready'>('ready');
-  const inStudio = !!data && !signedOut && notice !== 'reset' && entry === 'ready';
+  const inStudio = !!data && !signedOut && notice !== 'reset';
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [view, setView] = useState<View>('stage');
+  const [view, setView] = useState<View>('music');
   const [projectId, setProjectId] = useState<string | null>(null);
   const [trackId, setTrackId] = useState<string | null>(null);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [drawerTrackId, setDrawerTrackId] = useState<string | null>(null);
   const [uploadModal, setUploadModal] = useState<{
     key: number;
@@ -68,12 +62,10 @@ export default function Workspace() {
     projectId?: string | null;
     folderId?: string | null;
   } | null>(null);
-  const [recordModal, setRecordModal] = useState<{ projectId?: string | null } | null>(null);
   const [projectModal, setProjectModal] = useState<{ projectId?: string | null; defaultFolderId?: string | null } | null>(null);
   const [shareModal, setShareModal] = useState<{ targetType: 'project' | 'track'; targetId: string } | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [playerOpen, setPlayerOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -87,44 +79,12 @@ export default function Workspace() {
     }, 3800);
   }, []);
 
-  // Saves the look a moment after the last change, or right away when the page closes.
-  const lookRef = useRef<{ patch: Record<string, unknown>; timer: number } | null>(null);
-  const flushLook = useCallback((closing: boolean) => {
-    const pending = lookRef.current;
-    if (!pending) return;
-    window.clearTimeout(pending.timer);
-    lookRef.current = null;
-    void apiProfile(pending.patch, closing).catch(() => {
-      if (!closing) notify('Your look could not be saved online. It is still saved in this browser.', 'error');
-    });
-  }, [notify]);
-  useEffect(() => {
-    const onHide = () => flushLook(true);
-    window.addEventListener('pagehide', onHide);
-    return () => window.removeEventListener('pagehide', onHide);
-  }, [flushLook]);
-
   const load = useCallback(async () => {
     setLoadError(null);
     try {
       const next = await apiLibrary();
       setSignedOut(!next);
       if (!next) return;
-      openLooks(
-        next.account.demo ? null : next.account.id,
-        next.account.look,
-        next.account.demo ? null : (patch) => {
-          if (lookRef.current) window.clearTimeout(lookRef.current.timer);
-          lookRef.current = {
-            patch: { ...lookRef.current?.patch, ...patch },
-            timer: window.setTimeout(() => flushLook(false), 1200),
-          };
-        },
-      );
-      if (!next.account.onboarded) {
-        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        setEntry(reduce ? 'tour' : 'reveal');
-      }
       setAccount(next.account);
       setData(next.library);
     } catch (err) {
@@ -132,7 +92,7 @@ export default function Workspace() {
     } finally {
       setLoading(false);
     }
-  }, [flushLook]);
+  }, []);
 
   useEffect(() => {
     const arrived = new URLSearchParams(window.location.search).get('account');
@@ -148,19 +108,14 @@ export default function Workspace() {
     const id = window.setTimeout(() => {
       void import('./TrackDrawer');
       void import('./modals/UploadModal');
-      void import('./modals/RecordModal');
       void import('./modals/ProjectModal');
       void import('./modals/ProfileModal');
       void import('./modals/ShareModal');
-      void import('./modals/SearchPalette');
-      void import('./views/CustomizePanel');
     }, 1500);
     return () => window.clearTimeout(id);
   }, [inStudio]);
 
-  // Other people's songs from the social page. Kept here so they play on after you leave it.
-  const [socialTracks, setSocialTracks] = useState<Track[]>([]);
-  const tracks = useMemo(() => [...(data?.tracks ?? []), ...socialTracks], [data, socialTracks]);
+  const tracks = useMemo(() => data?.tracks ?? [], [data]);
   const player = useAudioPlayer(tracks);
 
   const runAction = useCallback(
@@ -182,8 +137,7 @@ export default function Workspace() {
     setView(next);
     setProjectId(null);
     setTrackId(null);
-    setMobileNavOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0 });
   }, []);
 
   const openProject = useCallback((id: string) => {
@@ -192,15 +146,14 @@ export default function Workspace() {
     setTrackId(null);
     setDrawerTrackId(null);
     setPlayerOpen(false);
-    setMobileNavOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0 });
   }, []);
 
   // Clicking a track opens its own page (the track menu). Track settings stay one click away
   // behind the three-dot button. Remember where it was opened from, so Back returns there.
   const navRef = useRef({ view, projectId });
   navRef.current = { view, projectId };
-  const [trackFrom, setTrackFrom] = useState<{ view: View; projectId: string | null }>({ view: 'stage', projectId: null });
+  const [trackFrom, setTrackFrom] = useState<{ view: View; projectId: string | null }>({ view: 'music', projectId: null });
   const openTrack = useCallback((id: string) => {
     const from = navRef.current;
     if (from.view !== 'track') setTrackFrom({ view: from.view, projectId: from.projectId });
@@ -209,21 +162,13 @@ export default function Workspace() {
     setProjectId(null);
     setDrawerTrackId(null);
     setPlayerOpen(false);
-    setMobileNavOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0 });
   }, []);
 
-  // Back from a track: return to where it was opened (your orbit, an album, the library...).
+  // Back from a track: return to where it was opened (a project, your music, shared links).
   const backFromTrack = useCallback(() => {
-    if (trackFrom.view === 'project' && trackFrom.projectId) {
-      openProject(trackFrom.projectId);
-      return;
-    }
-    if (trackFrom.view === 'stage' || trackFrom.view === 'track' || trackFrom.view === 'project') {
-      navigate(trackFrom.view === 'stage' ? 'stage' : 'library');
-      return;
-    }
-    navigate(trackFrom.view);
+    if (trackFrom.view === 'project' && trackFrom.projectId) openProject(trackFrom.projectId);
+    else navigate(trackFrom.view);
   }, [trackFrom, navigate, openProject]);
 
   const openTrackSettings = useCallback((id: string) => {
@@ -238,15 +183,6 @@ export default function Workspace() {
       playTrack(trackId, queueIds);
     },
     [playTrack],
-  );
-
-  // Your own star rating for a track, from 1 to 5. 0 clears it.
-  const setRating = useCallback(
-    (trackId: string, rating: number) => {
-      const message = rating > 0 ? `Rated ${rating} star${rating > 1 ? 's' : ''}` : 'Rating cleared';
-      void runAction('setRating', { trackId, rating }, message);
-    },
-    [runAction],
   );
 
   // Save an edited profile. Returns an error message, or null when it is saved.
@@ -286,10 +222,6 @@ export default function Workspace() {
     setShareModal({ targetType: 'track', targetId: trackId });
   }, []);
 
-  const shareProject = useCallback((id: string) => {
-    setShareModal({ targetType: 'project', targetId: id });
-  }, []);
-
   const copyText = useCallback(
     async (text: string, message?: string) => {
       const ok = await copyToClipboard(text);
@@ -302,7 +234,7 @@ export default function Workspace() {
     (share: SharePublic) => {
       setConfirm({
         title: 'Delete this share link?',
-        message: 'Anyone who opens the link will see that it is no longer available. The music stays safe in your library.',
+        message: 'Anyone who opens the link will see that it is no longer available. Your music stays safe.',
         confirmLabel: 'Delete link',
         tone: 'danger',
         action: async () => {
@@ -320,7 +252,7 @@ export default function Workspace() {
       if (!track) return;
       setConfirm({
         title: `Move “${track.title}” to Trash?`,
-        message: 'It will leave your library and any share links. You can restore it from Trash whenever you like.',
+        message: 'It will leave your music and any share links. You can restore it from Trash whenever you like.',
         confirmLabel: 'Move to Trash',
         tone: 'danger',
         action: async () => {
@@ -354,14 +286,14 @@ export default function Workspace() {
       if (!project) return;
       setConfirm({
         title: `Delete “${project.title}”?`,
-        message: 'The project is removed for good. Its tracks stay in your library as singles, and its share link stops working.',
+        message: 'The project is removed for good. Its tracks stay in your music as singles, and its share link stops working.',
         confirmLabel: 'Delete project',
         tone: 'danger',
         action: async () => {
           const next = await runAction('deleteProject', { projectId: id }, 'Project deleted');
           if (next) {
             setProjectId(null);
-            setView('library');
+            setView('music');
           }
         },
       });
@@ -388,14 +320,6 @@ export default function Workspace() {
 
   // Stable callbacks for the views. The player ticks a few times a second while music plays;
   // these keep the memoized views from re-rendering when nothing on screen changed.
-  const onTourChange = useCallback((active: boolean) => {
-    setEntry(active ? 'tour' : 'ready');
-    // Remember that the welcome tour was seen, so it never plays again on another device.
-    if (!active && account && !account.onboarded) {
-      setAccount({ ...account, onboarded: true });
-      void apiProfile({ onboarded: true }).catch(() => undefined);
-    }
-  }, [account]);
   const onLogOut = useCallback(async () => {
     try {
       if (account && !account.demo) {
@@ -408,43 +332,16 @@ export default function Workspace() {
       notify(errorMessage(err), 'error');
     }
   }, [account, notify]);
-  const addTrackFromStage = useCallback(() => setUploadModal({ key: Date.now() }), []);
-  const openNewProject = useCallback((defaultFolderId?: string | null) => {
-    setProjectModal({ defaultFolderId: defaultFolderId && defaultFolderId !== 'none' ? defaultFolderId : null });
-  }, []);
-  const newProjectFromHome = useCallback(() => openNewProject(null), [openNewProject]);
-  const editProject = useCallback((pid: string) => setProjectModal({ projectId: pid }), []);
-  const goSocial = useCallback(() => navigate('social'), [navigate]);
-  const openTrash = useCallback(() => navigate('trash'), [navigate]);
+  const addMusic = useCallback(() => setUploadModal({ key: Date.now() }), []);
+  const newProject = useCallback(() => setProjectModal({}), []);
   const openShareLinks = useCallback(() => navigate('shares'), [navigate]);
-  const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
-  const openMobileNav = useCallback(() => setMobileNavOpen(true), []);
-  const openSearchPalette = useCallback(() => setSearchOpen(true), []);
   const uploadForProject = useCallback(
     (pid?: string | null) => setUploadModal({ key: Date.now(), projectId: pid ?? null }),
     [],
   );
-  const uploadForCurrentView = useCallback(
-    () => setUploadModal({ key: Date.now(), projectId: view === 'project' ? projectId : null }),
-    [view, projectId],
-  );
-  const recordForCurrentView = useCallback(
-    () => setRecordModal({ projectId: view === 'project' ? projectId : null }),
-    [view, projectId],
-  );
-  const playProject = useCallback(
-    (pid: string, list?: Track[]) => {
-      if (!data) return;
-      const project = data.projects.find((p) => p.id === pid && !p.deletedAt);
-      const projectTracks = list ?? (project ? tracksForProject(data.tracks, project.id) : []);
-      if (projectTracks[0]) playTrack(projectTracks[0].id, projectTracks.map((t) => t.id));
-    },
-    [data, playTrack],
-  );
   const backToProjects = useCallback(() => {
-    setProjectId(null);
-    setView('library');
-  }, []);
+    navigate('music');
+  }, [navigate]);
   const uploadToProject = useCallback(
     () => {
       if (!projectId || !data) return;
@@ -475,15 +372,15 @@ export default function Workspace() {
     }
   };
 
-  // Keyboard shortcuts: ⌘K / Ctrl+K opens search, space toggles playback when nothing is focused.
+  // Keyboard shortcuts: ⌘K / Ctrl+K goes to search, space toggles playback when nothing is focused.
   useEffect(() => {
     if (!inStudio) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        // The home screen has its own small search; don't open the old palette on top of it.
-        if (document.querySelector('.stage')) return;
         e.preventDefault();
-        setSearchOpen(true);
+        if (document.querySelector(OVERLAYS)) return;
+        navigate('music');
+        requestAnimationFrame(() => document.getElementById('music-search')?.focus());
         return;
       }
       if (e.code !== 'Space' || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -491,22 +388,21 @@ export default function Workspace() {
       if (target?.closest('input, textarea, select, button, a, [role="button"], [role="slider"], [contenteditable="true"]')) {
         return;
       }
-      if (document.querySelector('.modal-overlay, .palette-overlay, .np-overlay, .track-drawer')) return;
+      if (document.querySelector(OVERLAYS)) return;
       if (!player.currentTrack) return;
       e.preventDefault();
       player.togglePlay();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [player, inStudio]);
+  }, [player, inStudio, navigate]);
 
   // Drop audio files anywhere in the app to open the upload preview.
   useEffect(() => {
     if (!inStudio) return;
     let depth = 0;
     const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
-    const overlayOpen = () =>
-      Boolean(document.querySelector('.modal-overlay, .palette-overlay, .np-overlay, .track-drawer'));
+    const overlayOpen = () => Boolean(document.querySelector(OVERLAYS));
 
     const onDragEnter = (e: DragEvent) => {
       if (!hasFiles(e) || overlayOpen()) return;
@@ -553,7 +449,7 @@ export default function Workspace() {
 
   if (loading) {
     return (
-      <div className="stage entry-loading" role="status" aria-label="Opening orbit">
+      <div className="entry-loading" role="status" aria-label="Opening orbit">
         <LogoSpinner />
       </div>
     );
@@ -562,13 +458,11 @@ export default function Workspace() {
   if (signedOut || (data && notice === 'reset')) {
     return (
       <Onboarding
-        arriving={false}
         notice={notice}
         onEnter={async () => {
           setNotice(null);
           await load();
         }}
-        onFinish={() => undefined}
       />
     );
   }
@@ -579,8 +473,8 @@ export default function Workspace() {
         <span className="boot-error-icon">
           <AlertCircle size={26} />
         </span>
-        <h1>Could not open your studio.</h1>
-        <p>{loadError || 'The library could not be loaded. Try again.'}</p>
+        <h1>Could not open your music.</h1>
+        <p>{loadError || 'Your music could not be loaded. Try again.'}</p>
         <button type="button" className="btn btn-primary" onClick={() => void load()}>
           <RefreshCw size={16} /> Try again
         </button>
@@ -594,84 +488,13 @@ export default function Workspace() {
   const activeTrackProject = activeTrack?.projectId
     ? activeProjects.find((p) => p.id === activeTrack.projectId) ?? null
     : null;
-  // The track page is a full screen on the night sky, like the home screen: no sidebar or top bar.
-  const isTrackPage = view === 'track' && !!activeTrack;
-  const isNightPage = view === 'stage' || view === 'social' || isTrackPage;
   // Where the track page's back button leads, and what it says.
-  let trackBackLabel = 'Your orbit';
-  if (trackFrom.view === 'project') trackBackLabel = activeTrackProject?.title ?? 'Library';
-  else if (trackFrom.view === 'library') trackBackLabel = 'Library';
-  else if (trackFrom.view === 'social') trackBackLabel = 'Social';
-  else if (trackFrom.view === 'shares') trackBackLabel = 'Shared';
-  else if (trackFrom.view === 'trash') trackBackLabel = 'Trash';
+  const backLabels: Partial<Record<View, string>> = { shares: 'Shared Links', trash: 'Trash', project: activeTrackProject?.title };
+  const trackBackLabel = backLabels[trackFrom.view] ?? 'My Music';
   const drawerTrack = drawerTrackId ? data.tracks.find((t) => t.id === drawerTrackId && !t.deletedAt) ?? null : null;
 
-  let sectionLabel = 'Library';
-  if (view === 'project') sectionLabel = activeProject?.title ?? 'Project';
-  else if (view === 'track') sectionLabel = activeTrack?.title ?? 'Track';
-  else if (view === 'shares') sectionLabel = 'Shared';
-  else if (view === 'trash') sectionLabel = 'Trash';
-
-  const libraryNode = (
-    <LibraryView
-        data={data}
-        currentId={player.currentId}
-        isPlaying={player.isPlaying}
-        onPlayTrack={handlePlayTrack}
-        onTogglePinTrack={togglePinTrack}
-        onTogglePinProject={togglePinProject}
-        onOpenTrack={openTrack}
-        onOpenSettings={openTrackSettings}
-        onShareTrack={shareTrack}
-        onUpload={addTrackFromStage}
-        onOpenTrash={openTrash}
-        onOpenProject={openProject}
-        onPlayProject={playProject}
-        onShareProject={shareProject}
-        onEditProject={editProject}
-        onNewProject={newProjectFromHome}
-      />
-  );
-
   let viewNode: React.ReactNode;
-  if (view === 'stage') {
-    viewNode = (
-      <StageView
-        data={data}
-        arriving={entry === 'reveal'}
-        touring={entry === 'tour'}
-        onTourChange={onTourChange}
-        onLogOut={onLogOut}
-        currentId={player.currentId}
-        isPlaying={player.isPlaying}
-        playingTrack={player.currentTrack}
-        getPlayTime={player.getTime}
-        onAddTrack={addTrackFromStage}
-        onOpenSocial={goSocial}
-        onOpenTrack={openTrack}
-        onPlayTrack={handlePlayTrack}
-        onEditProfile={openProfile}
-      />
-    );
-  } else if (view === 'social') {
-    viewNode = (
-      <SocialView
-        data={data}
-        currentId={player.currentId}
-        isPlaying={player.isPlaying}
-        onPlayTrack={handlePlayTrack}
-        onTracks={setSocialTracks}
-        onLibraryChange={setData}
-        onNavigate={navigate}
-        onOpenTrack={openTrack}
-        onAddTrack={addTrackFromStage}
-        onEditProfile={openProfile}
-        onLogOut={onLogOut}
-        onConfirm={setConfirm}
-        onNotify={notify}
-      />
-    );
-  } else if (view === 'project' && activeProject) {
+  if (view === 'project' && activeProject) {
     viewNode = (
       <ProjectDetail
         data={data}
@@ -704,9 +527,7 @@ export default function Workspace() {
         backLabel={trackBackLabel}
         onBack={backFromTrack}
         onPlayTrack={handlePlayTrack}
-        onSetRating={setRating}
         onTogglePin={togglePinTrack}
-        onEditProfile={openProfile}
         onOpenTrack={openTrack}
         onOpenSettings={openTrackSettings}
         onShareTrack={shareTrack}
@@ -724,80 +545,57 @@ export default function Workspace() {
           void runAction('updateShare', { shareId: share.id, patch }, message);
         }}
         onDeleteShare={requestDeleteShare}
-        onGoProjects={() => navigate('library')}
+        onGoProjects={() => navigate('music')}
       />
     );
   } else if (view === 'trash') {
     viewNode = (
       <TrashView
         data={data}
-        onRestore={(id) => void runAction('restoreTrack', { trackId: id }, 'Track restored to your library')}
+        onRestore={(id) => void runAction('restoreTrack', { trackId: id }, 'Track restored')}
         onPurge={requestPurgeTrack}
-        onGoLibrary={() => navigate('library')}
+        onGoMusic={() => navigate('music')}
       />
     );
   } else {
-    viewNode = libraryNode;
+    viewNode = (
+      <MusicView
+        data={data}
+        currentId={player.currentId}
+        isPlaying={player.isPlaying}
+        onPlayTrack={handlePlayTrack}
+        onTogglePinTrack={togglePinTrack}
+        onOpenTrack={openTrack}
+        onOpenSettings={openTrackSettings}
+        onShareTrack={shareTrack}
+        onOpenProject={openProject}
+        onAddMusic={addMusic}
+        onNewProject={newProject}
+      />
+    );
   }
 
   return (
-    <div className={cn('app-shell', isNightPage && 'has-stage')}>
-      {entry === 'reveal' && (
-        <Onboarding arriving notice={null} onEnter={load} onFinish={() => setEntry('tour')} />
-      )}
-      {!isNightPage && <PageSky />}
-      {!isNightPage && <Sidebar
-        data={data}
-        view={view}
-        open={mobileNavOpen}
-        onNavigate={navigate}
-        onOpenProject={openProject}
-        onClose={closeMobileNav}
-      />}
-      {mobileNavOpen && !isNightPage && (
-        <button
-          type="button"
-          className="sidebar-scrim"
-          onClick={closeMobileNav}
-          aria-label="Close navigation"
-        />
-      )}
-
-      {isNightPage && viewNode}
-
-      {!isNightPage && <div className="app-main">
-        <div className="portal-head">
-          <PortalNav current="library" onNavigate={navigate} onEditProfile={openProfile} onLogOut={onLogOut} />
-        </div>
-        <Topbar
-          sectionLabel={sectionLabel}
-          onMenu={openMobileNav}
-          onOpenSearch={openSearchPalette}
-          onUpload={uploadForCurrentView}
-          onRecord={recordForCurrentView}
+    <div className="app-shell">
+      <PageSky look={account?.look} />
+      <div className="app-main">
+        <PortalNav
+          view={view}
+          trashCount={data.tracks.filter((t) => t.deletedAt).length}
+          onNavigate={navigate}
+          onEditProfile={openProfile}
+          onLogOut={onLogOut}
         />
         <main className="app-content">
-          <div
-            className="view-stage"
-            key={
-              view === 'project'
-                ? `project-${activeProject?.id ?? 'none'}`
-                : view === 'track'
-                  ? `track-${activeTrack?.id ?? 'none'}`
-                  : view
-            }
-          >
-            {viewNode}
-          </div>
+          <div className="view-stage" key={`${view}-${projectId ?? trackId ?? ''}`}>{viewNode}</div>
         </main>
-      </div>}
+      </div>
 
       {inStudio && <Player
         player={player}
         projects={activeProjects}
         expanded={playerOpen}
         onExpandedChange={setPlayerOpen}
-        onSetRating={setRating}
         onOpenTrack={openTrack}
         onOpenSettings={openTrackSettings}
         onOpenProject={openProject}
@@ -839,19 +637,6 @@ export default function Workspace() {
         />
       )}
 
-      {recordModal && (
-        <RecordModal
-          data={data}
-          initialProjectId={recordModal.projectId}
-          onClose={() => setRecordModal(null)}
-          onComplete={(next, message) => {
-            setData(next);
-            notify(message, 'success');
-            setRecordModal(null);
-          }}
-        />
-      )}
-
       {projectModal && (
         <ProjectModal
           data={data}
@@ -882,21 +667,6 @@ export default function Workspace() {
             setShareModal(null);
             requestDeleteShare(share);
           }}
-        />
-      )}
-
-      {searchOpen && (
-        <SearchPalette
-          data={data}
-          onClose={() => setSearchOpen(false)}
-          onOpenProject={openProject}
-          onOpenTrack={openTrack}
-          onPlayTrack={(id) => player.playTrack(id, [id])}
-          onOpenFolder={() => navigate('library')}
-          onUpload={() => setUploadModal({ key: Date.now() })}
-          onRecord={() => setRecordModal({})}
-          onNewProject={() => openNewProject(null)}
-          onOpenShares={() => navigate('shares')}
         />
       )}
 

@@ -2,13 +2,32 @@
 
 Read this first if you are picking the project up, including on another computer. It covers what the app is, where the work stands, how to get the latest files, how to run and check it, and the traps to avoid.
 
-Last updated: Monday, December 21, 2026, evening, after the feature cleanup.
+Last updated: Wednesday, December 23, 2026, for the music-only version.
+
+## This branch: orbit with only the music
+
+`music-only` was branched from `supabase-backend` (`5b17663`) at Brady's request. The full version stays on `supabase-backend`.
+
+What Brady decided on December 23, 2026:
+
+- **Home is a grid.** Each project is one square, and a song outside any project gets its own square. The last square adds music. There is no separate Library page: search, sorting, a grid/list switch and Trash are all on the home page.
+- **The pixel sky, grey buttons and logo stay.** The sun, orbits, CDs, stats, Customize and the tour are gone.
+- **Private share links stay.** Social, Discover, star ratings and voice recording are gone.
+
+Do not merge `supabase-backend` in without checking: it would bring the removed parts back.
+
+**Both versions use the same accounts and database.** So this one must not damage what the full version saves:
+
+- `rating` and the listener rating totals are not shown, but `lib/cloudLibrary.ts` still carries them. Keep that, or saving here erases them.
+- `account.look` is only read, for the sky (`lib/sky.ts`). Nothing here saves a look.
+- `account.onboarded` is left alone, because the full version uses it to decide whether to play its tour.
+- `listed` on a share link means it is on Social in the full version. Nothing here turns it on. Adding a password or pausing the link turns it off.
 
 ## Open this project elsewhere
 
 GitHub repository: https://github.com/jacobwkaiser/liner
 
-The current branch is `supabase-backend`. It holds everything: accounts, Social, the old-web look, the cleanup and the liquid sun. Not in the repository:
+The full version is on `supabase-backend`. Not in the repository:
 
 | Local-only item | State |
 | --- | --- |
@@ -23,7 +42,7 @@ To get the current code on another computer:
 ```bash
 git clone https://github.com/jacobwkaiser/liner.git
 cd liner
-git checkout supabase-backend
+git checkout music-only
 cp .env.example .env.local
 npm install
 npm run dev
@@ -49,7 +68,8 @@ Checked against GitHub on December 22, 2026.
 
 | Branch | Commit | What it is |
 | --- | --- | --- |
-| `supabase-backend` | see `git log` | **Current branch.** Everything since `f05a3e2`, by Brady. Pushed, no pull request. |
+| `music-only` | see `git log` | **This version.** Only the music. |
+| `supabase-backend` | see `git log` | The full version. Everything since `f05a3e2`, by Brady. Pushed, no pull request. |
 | `orbit-combined` | `f05a3e2` | Local only. Same commit. |
 | `customize-solar-system` | `f05a3e2` | [PR #3](https://github.com/jacobwkaiser/liner/pull/3) into `main`. Open, by Jacob. Three commits; latest is "Performance Update 1". |
 | `onboarding` | `548c21a` | Brady's first-visit profiles, logo-to-sun reveal and tour. Pushed, no pull request. |
@@ -76,30 +96,19 @@ Rules that matter:
 
 ## Run it
 
-The dev server is defined in `../.claude/launch.json` as `liner-dev` on port 3000. That launch file sits beside the `liner` folder and is outside the Git repository. Start the server by hand from inside `liner`:
+On Brady's computer this version is in the `orbit-music` folder beside `liner` (a second working copy of the same repository), and `../.claude/launch.json` runs it as `orbit-music` on port 3001. The full version is `liner-dev` on port 3000. That launch file and is outside the Git repository. Start the server by hand from inside the folder:
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000
+npm run dev        # http://localhost:3000; add `-- -p 3001` for another port
 npm run typecheck  # npx tsc --noEmit; must stay clean
 ```
 
-Hot reload resets the home screen's camera and zoom, so after an edit expect to be back at the resting view.
-
 ## Where the work stands
 
-### Onboarding and guided tour
+### Welcome screen
 
-Committed on `onboarding` as `548c21a`, and included in `orbit-combined`.
-
-- First visit opens a galaxy welcome screen with a large Orbit logo and Sign up and Log in.
-- Sign-up asks for name, email, username, and password.
-- The logo moves from the top-left corner to the center and holds there for 1.5 seconds. The sky and the rest of the wordmark fade, and the orange dot grows into the home-screen sun.
-- A four-stop tour follows: "This is your sun", "Give it a spin", "Share a work in progress", and "Back in your orbit". Each stop has Next, Back, and Skip tour. Escape skips the tour.
-- The reveal and tour play once per account, the first time it opens.
-- Click the Orbit logo at the top left and choose **Replay tour** to run the tour again. The same menu has **Log out**.
-
-Files: `components/Onboarding.tsx`, `lib/profiles.ts`, `app/styles/onboarding.css`, `components/views/OrbitTour.tsx`, `components/views/tourCamera.ts`, `app/styles/tour.css`, plus changes in `components/Workspace.tsx` and `components/views/StageView.tsx`.
+`components/Onboarding.tsx` and `app/styles/onboarding.css`: the logo with Sign up and Log in. After signing in you land on the grid. There is no reveal or tour in this version.
 
 ### Accounts and Supabase
 
@@ -109,7 +118,6 @@ Supabase project `orbit` (ref `cxveigvxpijiskezymlj`, us-east-2, free plan, in B
 - **Private libraries**: each table has row level security, so the database itself only gives a person their own rows. `lib/library.ts` opens the library of whoever sent the request; actions change it in memory; `lib/cloudLibrary.ts` sends only the changed rows to `save_library`.
 - **Files**: private `music` bucket, one folder per person. The browser uploads straight to it. Songs are stored as `/api/file/<path>`, which checks access and redirects to a link that lasts an hour. 50 MB per file.
 - **Share links**: listeners go through database functions (`open_share`, `record_share_play`, `rate_share_track`). Passwords are hashed with bcrypt in a private table, with a lockout after repeated wrong tries.
-- **The look** (Customize) saves to the account, with a copy in the browser.
 - **Maya demo**: a button on the login screen, in development only. The server refuses it in a production build.
 
 Rules: never add a Supabase secret or service key to this app; it does not need one. Put database changes in a new migration file.
@@ -124,17 +132,6 @@ Before other people can join:
 
 Known limits: there is no storage limit per person.
 
-### Social page
-
-Opened from **Social** on the home screen or sidebar (`components/views/SocialView.tsx`, `app/styles/social.css`). It has search, Surprise Me, Post a Song, Today's Songs (last 24 hours), Earlier, tags, and a blog.
-
-- `app/api/social` reads and changes it; `lib/social.ts` builds the page. Posts are in the `posts` table (`supabase/migrations/20261221010000_social_posts.sql`, applied). `list_social` returns the page to signed-in people.
-- Posting a song turns on its share link and lists it, so it is also on the public `/discover` page. New links made this way have downloads off. Taking it down unlists it; the link itself keeps working.
-- Songs whose link has a password cannot be posted.
-- Reporting (December 22, 2026): every post by someone else has a Report link. It hides the post for the person who reported it, and for everyone but its author after three different people report it (`supabase/migrations/20261222000000_social_reports.sql`, applied). Review reports in Supabase: Table Editor, schema `private`, table `reports`. Delete a post from `public.posts`, or set `listed` to false on its row in `public.shares`, to take it down.
-- Not built: comments, a moderation screen, blocking people.
-- Checked: the database rules with two pretend users (rolled back), and posting, playing, writing and deleting in the demo. Not checked with a real account.
-
 ### Removed features
 
 Brady asked for all of these to go on December 21, 2026. **Do not rebuild any of them unless asked.** A Git merge with Jacob's branch would bring them back, so watch for that.
@@ -145,52 +142,51 @@ Brady asked for all of these to go on December 21, 2026. **Do not rebuild any of
 - The old Home, Projects, Activity and Starred screens, and the "Orbit" showcase star.
 - A two-deck DJ controller that was built locally and never committed.
 
-What is left of Customize (`CustomizePanel.tsx`, `lib/customize.ts`): six scenes, sun colour, sun size, orbit speed, nebula colour, star count, scan lines, Surprise me and Reset. Every colour is open to everyone. Older saved looks still load. The other values in a scene (path style, halo and so on) have no controls. Stats show plays, listeners and the top five songs. The A–B loop in the player stayed. Trash is a button at the top of the Library.
-
 The database was not changed. `discs`, `disc_number`, `flair`, `fx`, `stars` and `themes` are still there but unused; `lib/cloudLibrary.ts` saves fixed values where `save_library` needs them.
 
 A full copy from before the cleanup is beside the project folder: `../orbit-backup-before-cleanup-2026-12-21.tar.gz`.
 
-Checked in the demo: every screen on desktop, the home and grid views at phone size, Customize saving across a reload, the tour, looping, Trash and restore, a share page, Discover, and a production build. Not checked with a real account.
+Checked in the demo on December 23, 2026: the grid, search, list view, project and song pages, playing, uploading, making a project, a password link opened by a listener, Trash and restore, the home and project pages at phone size, and a production build. Not checked with a real account.
 
 ## Design rules (decided with the user)
 
-- **Old web, in space** (Brady, December 21, 2026; replaces the earlier Apple-like direction). A 2005 web portal floating in pixel space: worn grey buttons, small Arial, underlined links, navy boxes with a double line and blue or orange title bars, square orange bullets, white-framed thumbnails (covers in orbit have no frame), dashed rules. Things change at once; avoid soft shadows, blur, rounded corners and long fades.
+- **Old web, in space** (Brady, December 21, 2026; replaces the earlier Apple-like direction). A 2005 web portal floating in pixel space: worn grey buttons, small Arial, underlined links, navy boxes with a double line and blue or orange title bars, square orange bullets, white-framed thumbnails, dashed rules. Things change at once; avoid soft shadows, blur, rounded corners and long fades.
 - Buttons (Brady, December 21, 2026): glossy worn grey for most; orange for the one main button on a screen (`.btn-primary`, but small `.btn-sm` ones stay grey); blue glass balls (`public/ui/ball.svg`) for round play and pause buttons only. `scripts/worn-buttons.mjs` draws the grey and orange faces.
 - Player (Brady, December 21, 2026): `components/PlayerDock.tsx` shows the full grey bar for 3 seconds when music starts and whenever the mouse is on it. Otherwise it gets `is-compact`: no bar, just cover, title, buttons and waveform. Phones and touch screens always get the full bar.
-- The style lives in `app/styles/retro.css` (boxes, buttons, pages) and `app/styles/space.css` (sky), switched on by `class="retro"` in `app/layout.tsx`. Build new pages from the `.rt-*` classes and `--rt-*` colors. Add `is-orange` to a box and its bar for the one thing on a page worth a look. `components/PortalNav.tsx` is the shared logo and tabs. Button faces are `public/ui/worn-*.png`, drawn by `scripts/worn-buttons.mjs`.
-- **The sky is pixel art.** `SpaceBackdrop.tsx` paints it on small canvases stretched with `image-rendering: pixelated`, two screen pixels per dot: a dithered nebula in a few flat shades, blinking stars and scan lines (the old Grain setting). Orbit lines and suns are drawn at the same half size, and suns are dithered in the shader in `lib/sunGlobe.ts`. Keep positions on whole pixels, or it blurs. `PageSky` puts the same sky behind ordinary pages.
+- The style lives in `app/styles/retro.css` (boxes, buttons, pages) and `app/styles/space.css` (sky), switched on by `class="retro"` in `app/layout.tsx`. Build new pages from the `.rt-*` classes and `--rt-*` colors. `components/PortalNav.tsx` is the shared logo and tabs. Button faces are `public/ui/worn-*.png`, drawn by `scripts/worn-buttons.mjs`.
+- **The sky is pixel art.** `SpaceBackdrop.tsx` paints it on small canvases stretched with `image-rendering: pixelated`, two screen pixels per dot: a dithered nebula in a few flat shades, blinking stars and scan lines (the old Grain setting). Keep positions on whole pixels, or it blurs. `PageSky` puts the same sky behind ordinary pages.
 - No all-caps labels or `[ bracketed ]` eyebrows in new UI.
-- Only core features should be visible: library, upload/record, projects, player, sharing, Social and the public listen page. Avoid adding extra options and customization; Brady had a lot of it taken out.
+- Only core features should be visible: the grid, upload, projects, player, sharing and the public listen page. Avoid adding extra options and customization; Brady had a lot of it taken out.
 - Respect `prefers-reduced-motion`. Animate `transform` and `opacity`. Keep animations interruptible.
-- Do not copy other sites' logos, artwork or code. The home screen is inspired by skylrk.com and the intro by hrse.framer.website; only composition and feel were borrowed.
-- Brand: the app is **orbit**. There is **one logo** (Brady, December 21, 2026), a see-through worn PNG with or without its reflection and tagline: a glossy blue ball with a replay arrow and orange dot, dark glossy letters and an orange BETA tag. White letters (`orbit-logo-worn-white-*`) go on dark areas, which is nearly everywhere; dark letters only on light spots like the Discover sticker. It sits straight on the background: no box, outline or glow, and no flat or one-color versions. Files, guide and where each is used: `brand-kit/`. The launch animation in `onboarding.css` is aimed at the orange dot.
+- Do not copy other sites' logos, artwork or code.
+- Brand: the app is **orbit**. There is **one logo** (Brady, December 21, 2026), a see-through worn PNG with or without its reflection and tagline: a glossy blue ball with a replay arrow and orange dot, dark glossy letters and an orange BETA tag. White letters (`orbit-logo-worn-white-*`) go on dark areas, which is nearly everywhere; dark letters only on light spots. It sits straight on the background: no box, outline or glow, and no flat or one-color versions. Files, guide and where each is used: `brand-kit/`.
 
 ## How the app is laid out
 
 ```
 app/
   layout.tsx            global CSS imports + metadata
-  styles/               tokens.css, base.css, stage.css (home screen), onboarding.css,
-                        tour.css, customize.css, modals.css, drawer.css, ...
-  api/                  upload, file, library, actions, profile, share, tracks, discover,
+  styles/               tokens.css, base.css, music.css (header and grid), space.css (sky),
+                        retro.css (the old-web look), modals.css, drawer.css, ...
+  api/                  upload, file, library, actions, profile, share, tracks,
                         demo + cover + media (Maya demo files)
   auth/callback/        links from account emails
   s/[token]/            public share/listen page
   icon.png, favicon.ico, apple-icon.png, manifest.ts   app icons
 components/
   Workspace.tsx         the app shell: state, onboarding, modals, player, which view shows
-  Onboarding.tsx        first-visit welcome, sign-up, login, and logo-to-sun reveal
-  views/StageView.tsx   the home screen (the big one, see below)
-  views/OrbitTour.tsx   guided tour callouts
-  views/tourCamera.ts   camera path for the tour
-  views/SpaceBackdrop.tsx  stars canvas, warped nebula, grain layers
-  modals/               Upload, Record, Project, Profile, Share, Search
+  Onboarding.tsx        welcome, sign-up and login
+  PortalNav.tsx         logo, My Profile, Log Out and the tabs
+  views/MusicView.tsx   the home grid: search, sorting, grid or list
+  views/ProjectDetail.tsx, TrackDetail.tsx, SharesView.tsx, TrashView.tsx
+  views/SpaceBackdrop.tsx  the pixel sky: stars, nebula, scan lines
+  modals/               Upload, Project, Profile, Share
   Logo.tsx, Modal.tsx, Player.tsx, TrackDrawer.tsx, ...
 lib/
   library.ts            opens the signed-in person's library (or the demo)
   cloudLibrary.ts       database rows <-> library, and what changed
   shareAccess.ts        what listeners can open
+  sky.ts                the sky's colours, read from the account
   uploads.ts            reads and checks uploads
   supabase/             connection helpers
   useAudioPlayer.ts     player; takes a flat Track[]
@@ -203,36 +199,11 @@ brand-kit/              brand guide and the one logo
 HANDOFF.md              this file (local, untracked)
 ```
 
-`Workspace` opens on `view = 'stage'`. Social on the home screen leads to the tabbed pages (My Orbit, Social, Library).
-
-## The home screen (`components/views/StageView.tsx`, `app/styles/stage.css`)
-
-It is one 3D scene drawn with DOM elements, driven by a single `requestAnimationFrame` loop. Read the loop before changing anything; most behaviour lives there.
-
-- **Scene**: one sun (yours) at the origin. Each track is a CD orbiting it on its own tilted circle (`orbitPoint`). Slower orbits for outer rings.
-- **Camera**: `camRef` holds yaw and pitch (full 360 around the sun, pitch clamped), `zoomRef` holds zoom (distance `D = D0 * exp(-0.55 * zoom)`), `focusRef` holds which system the camera is centred on and eases toward that system's position. Everything is projected with a simple perspective (`F / zc`), then covers are depth-sorted by assigning `z-index` by rank.
-- **Input**: right-drag, left-drag or one-finger drag orbits (with a little inertia); wheel, trackpad pinch, two-finger pinch, `+`/`-` and the buttons zoom; `0` or the re-centre button resets and flies home. Browser context menu is blocked on the stage. A drag that moves more than 5px does not count as a click.
-- **Sun**: the "Add track" button. Clicking it when zoomed far out zooms in first.
-- **CDs** (Brady, December 21, 2026): in orbit each cover is printed on a CD (`CdArt` draws the cover at 72px in the sky's big pixels; hub, shine, shade and rim are PNGs from `scripts/cd-textures.py`; `.cd-light` turns to face the system's sun and takes its colour). The loop tilts it slowly; hover or keyboard focus shows the sharp cover and turns it to face you (`facingRef`). In the grid it turns back into a square cover, using the look's cover shape. The playing CD grows and spins.
-- **Comet trails**: there are no full orbit rings. Each CD leaves a short fading trail (`TRAIL_ARC`, `TRAIL_STEPS`) on the rings canvas. Trails are quiet at rest, brighten while you drag, and fade out when you zoom in close or pull far back. With the liquid sun off, the playing song shows its waveform instead.
-- **Liquid sun** (Brady, December 22, 2026): the sun is molten metal that moves with whatever is playing, and a smooth ball when nothing is. `lib/liquidSun.ts` holds the shader and the motion (`createSunMotion`); `SunSphere.tsx` picks it or the plain ball (`lib/sunGlobe.ts`), which is also used when WebGL 2 is missing. Switch: Customize, Sun, Liquid sun (`sun.liquid`, on by default; scenes and Surprise me leave it alone).
-- **How it hears the music**: `lib/songSound.ts` fetches its own copy of the song, studies it in short bursts and is then read at the exact playing time. The player's sound is never routed through Web Audio, because that can stop music on a locked phone. Until a song is studied, or when it is over 15 minutes or 90 MB, the sun follows the saved peaks. Brightness only changes slowly: no flashing. Reduced motion gets a much calmer sun.
-- **Waveform orbit**: only with the liquid sun switched off. The playing song's orbit line is drawn as its waveform on the rings canvas. The CD is the needle: played bars trail behind it in the sun's colour, the rest wait ahead in the orbit line's colour. It reads `getPlayTime()` every frame, so it never re-renders React.
-- **Stars**: tracks far from the camera shrink into stars and swell back into CDs as you approach (`STAR_START`, `STAR_END`). `ZOOM_MIN` stops the camera where every song is a star around your sun.
-- **Grid view**: a button flies the covers into a 4-column grid. The "Add" pill returns in grid view.
-- **Intro**: once per page load, for a returning visitor. The word scrambles, settles, crossfades to the logo, covers stack over it and fly out. Tap to skip. Honors reduced motion. A new sign-up uses the logo-to-sun reveal instead.
-- **Search**: centred pop-up (Cmd/Ctrl+K opens it; the old palette is suppressed while the stage is shown).
-- **Stacking**: `.stage-scroll` is its own layer (`z-index: 6`) so covers can use any z-index inside it without covering the header (`z-index: 20`) or search (`z-index: 40`).
-- **Always dark**: `.stage` re-points the colour tokens to their dark values, so the home screen is night in any OS theme. Dialogs and drawers outside it follow the OS theme.
-- **Grain**: a masked layer, dense around the centre and fading to nothing at the edges, plus a lighter pass over everything. Turned down on December 21 because it was too strong. Tune in `stage.css` (`.space-grain-*`, `.space-grain-mask`).
-
-## Friends
-
-Made-up friends were removed on December 22, 2026 (galaxy, tour stop, profile card, and posts in the Maya demo). Real friends or follows are not built. A backup from before this is `../orbit-backup-before-launch-2026-12-22.tar.gz`.
+`Workspace` opens on `view = 'music'`. Cmd/Ctrl+K goes there and puts the cursor in search.
 
 ## Launch checklist
 
-Done in the code: no fake people, demo library refused and not bundled in production, error and not-found pages, security headers, share pages hidden from search engines, reporting on Social, working settings on existing share links.
+Done in the code: no fake people, demo library refused and not bundled in production, error and not-found pages, security headers, share pages hidden from search engines, working settings on existing share links.
 
 Still needed, outside the code:
 
@@ -246,26 +217,24 @@ Still needed, outside the code:
 ## Other behaviour worth knowing
 
 - Upload dialog has a per-file cover-art picker (jpg, png, webp, gif).
-- Existing tracks cannot change their cover yet, and Record has no cover option.
+- Existing tracks cannot change their cover yet.
 - Cover photos are square (`border-radius: 0`). New photos should be trimmed so there are no baked-in white or black bars.
 - Brand text everywhere says "orbit". The package name is still `liner-music`; the repo name is Jacob's call.
 
 ## Known gaps and next steps
 
-- The home-screen notes above were written before Jacob's performance rewrite. Orbit lines and distant stars are now drawn on a canvas and suns are WebGL spheres (`lib/sunGlobe.ts`); read the code before relying on the details.
 - No way to change an existing track's cover.
-- The repository has no committed automated test suite. Browser checks for onboarding and the tour were run from temporary scripts outside the project.
+- The repository has no committed automated test suite.
 
 Suggested order:
 
 1. Agree with Jacob how PR #2 and PR #3 come together in `main`.
 2. Work through the launch checklist.
-3. Real friends.
 
 ## How to verify your work
 
 1. `npm run typecheck`.
 2. Run the dev server, open http://localhost:3000, and look. Screenshot at 1280×800, and check the console for errors. Old messages from previous page loads can linger; reload and reproduce.
-3. For a first visit, use a private window. Check the welcome screen, sign-up questions, logo-to-sun reveal, and all five tour stops, including Back and Skip tour.
-4. For the home screen, check: the intro, resting view, drag/zoom, zoom far out, play a track, grid view, search, and a dialog.
+3. In a private window, check the welcome screen, sign-up questions and login.
+4. Check the grid, search, list view, a project, a song, playing, a dialog, a share link and phone size.
 5. Reset any browser viewport emulation when done.

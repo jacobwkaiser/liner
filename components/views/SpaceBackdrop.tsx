@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { DEFAULT_CUSTOMIZATION, NEBULA_TONES, readCustomization, type SkySettings } from '@/lib/customize';
+import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
+import { DEFAULT_SKY, NEBULA_TONES, readSky, type SkySettings } from '@/lib/sky';
 
 /** Every sky pixel is this many CSS pixels wide, so the space looks like an old picture. */
 const PIXEL = 2;
@@ -52,7 +52,7 @@ function paintNebula(canvas: HTMLCanvasElement, sky: SkySettings) {
   const g = canvas.getContext('2d');
   if (!g) return;
   const { width: w, height: h } = canvas;
-  const tone = NEBULA_TONES.find((t) => t.id === sky.nebulaTone) ?? NEBULA_TONES[0];
+  const tone = NEBULA_TONES[sky.nebulaTone] ?? NEBULA_TONES.dream;
   const keep = Math.min(1.5, Math.max(0, sky.nebulaOpacity));
   const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(sky.background);
   const base = hex ? hex.slice(1).map((n) => parseInt(n, 16)) : [5, 5, 12];
@@ -87,7 +87,7 @@ function paintNebula(canvas: HTMLCanvasElement, sky: SkySettings) {
         const fall = 1 - d / 1.25;
         const a = Math.max(0, fall * fall * (3 - 2 * fall) * wisps - dust * 0.4) * c.a * keep * 1.45;
         const at = (y * gw + x) * 3;
-        for (let k = 0; k < 3; k++) grid[at + k] += tone.colors[i][k] * a;
+        for (let k = 0; k < 3; k++) grid[at + k] += tone[i][k] * a;
       }
     }
   }
@@ -118,13 +118,6 @@ function paintNebula(canvas: HTMLCanvasElement, sky: SkySettings) {
   g.putImageData(image, 0, 0);
 }
 
-type SpaceBackdropProps = {
-  sky?: SkySettings;
-  parallax?: number;
-  /** Slow device mode: draw the stars once and leave them still. */
-  lite?: boolean;
-};
-
 /** Build a few star tints around the chosen colour: pure white, the tint, a pale and a warm version. */
 function starTints(hex: string): string[] {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
@@ -140,19 +133,18 @@ function starTints(hex: string): string[] {
 }
 
 /**
- * The home screen's sky, drawn like the backgrounds of old web pages: big square pixels, a
+ * The sky, drawn like the backgrounds of old web pages: big square pixels, a
  * nebula in a handful of flat shades, blinking stars, an occasional shooting star, a dark
  * vignette and scan lines. Everything sits behind the covers.
- * Colours and density follow the customization settings.
+ * Colours and density follow the account's saved sky.
  */
-export function SpaceBackdrop({ sky = DEFAULT_CUSTOMIZATION.sky, parallax = 1, lite = false }: SpaceBackdropProps = {}) {
+export function SpaceBackdrop({ sky = DEFAULT_SKY }: { sky?: SkySettings } = {}) {
   const nebulaRef = useRef<HTMLCanvasElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // Read in the draw loop, so changing these never rebuilds the stars and makes them jump.
-  const live = useRef({ parallax, lite, twinkle: sky.twinkle, brightness: sky.starBrightness, shooting: 0 });
-  live.current = {
-    parallax, lite, twinkle: sky.twinkle, brightness: sky.starBrightness, shooting: sky.shooting,
-  };
+  const now = { parallax: sky.parallax, twinkle: sky.twinkle, brightness: sky.starBrightness, shooting: sky.shooting };
+  const live = useRef(now);
+  live.current = now;
   const { starDensity, starTint, nebulaTone, nebulaOpacity, nebulaSpeed, background } = sky;
 
   // ---------- Nebula ----------
@@ -188,7 +180,7 @@ export function SpaceBackdrop({ sky = DEFAULT_CUSTOMIZATION.sky, parallax = 1, l
     window.addEventListener('resize', onResize);
     // It slides past one pixel at a time.
     const slide = still ? 0 : window.setInterval(() => {
-      if (document.hidden || live.current.lite) return;
+      if (document.hidden) return;
       shift = (shift + 1) % picture.width;
       show();
     }, 900 / Math.max(0.2, nebulaSpeed));
@@ -263,8 +255,8 @@ export function SpaceBackdrop({ sky = DEFAULT_CUSTOMIZATION.sky, parallax = 1, l
 
     const draw = (now: number) => {
       if (!still) raf = requestAnimationFrame(draw);
-      const { parallax: sway, lite: paused, twinkle, brightness, shooting } = live.current;
-      if (drawn && (paused || now - last < FRAME_MS)) return;
+      const { parallax: sway, twinkle, brightness, shooting } = live.current;
+      if (drawn && now - last < FRAME_MS) return;
       const dt = last ? Math.min(0.12, (now - last) / 1000) : 0;
       last = now;
       drawn = true;
@@ -346,7 +338,7 @@ export function SpaceBackdrop({ sky = DEFAULT_CUSTOMIZATION.sky, parallax = 1, l
     };
   }, [starDensity, starTint]);
 
-  const spaceVars = { '--space-bg': sky.background } as CSSProperties;
+  const spaceVars = { '--space-bg': sky.background, '--grain': sky.grain, '--vignette': sky.vignette } as CSSProperties;
   return (
     <div className="space" aria-hidden="true" style={spaceVars}>
       <div className="space-nebula"><canvas ref={nebulaRef} className="space-nebula-inner" /></div>
@@ -359,18 +351,8 @@ export function SpaceBackdrop({ sky = DEFAULT_CUSTOMIZATION.sky, parallax = 1, l
   );
 }
 
-/** Faint scan lines over everything, covers included, like an old monitor. */
-export function SpaceGrainOverlay() {
-  return (
-    <div className="space-grain-mask is-top" aria-hidden="true">
-      <div className="space-grain-top" />
-    </div>
-  );
-}
-
-/** The same space behind the ordinary pages: library, albums, shared songs and Discover. */
-export function PageSky() {
-  const [look, setLook] = useState(DEFAULT_CUSTOMIZATION);
-  useEffect(() => setLook(readCustomization()), []);
-  return <div className="page-sky"><SpaceBackdrop sky={look.sky} parallax={look.motion.parallax} /></div>;
+/** The sky behind a whole page. `look` is an account's saved look; without one it is the usual sky. */
+export function PageSky({ look }: { look?: unknown }) {
+  const sky = useMemo(() => readSky(look), [look]);
+  return <div className="page-sky"><SpaceBackdrop sky={sky} /></div>;
 }

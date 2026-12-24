@@ -34,8 +34,6 @@ export function buildSharePayload(db: Db, share: Share, owner: PublicOwner): Sha
         artwork: t.artwork,
         bpm: t.bpm,
         musicalKey: t.musicalKey,
-        ratingsSum: t.ratingsSum ?? 0,
-        ratingsCount: t.ratingsCount ?? 0,
       }));
     return {
       locked: false,
@@ -79,8 +77,6 @@ export function buildSharePayload(db: Db, share: Share, owner: PublicOwner): Sha
         artwork: track.artwork,
         bpm: track.bpm,
         musicalKey: track.musicalKey,
-        ratingsSum: track.ratingsSum ?? 0,
-        ratingsCount: track.ratingsCount ?? 0,
       },
     ],
   };

@@ -1,7 +1,5 @@
 export type View =
-  | 'stage'
-  | 'social'
-  | 'library'
+  | 'music'
   | 'project'
   | 'track'
   | 'shares'

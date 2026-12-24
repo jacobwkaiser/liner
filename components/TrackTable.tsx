@@ -2,9 +2,8 @@
 
 import { Link2, MoreHorizontal, Pause, Pin, Play, StickyNote } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { cn, combinedRating, formatDuration, formatRelative, pad2 } from '@/lib/format';
+import { cn, formatDuration, formatRelative, pad2 } from '@/lib/format';
 import type { Project, SharePublic, Track } from '@/lib/types';
-import { RatingBadge } from './RatingBadge';
 import { Equalizer } from './Waveform';
 
 export type TrackTableProps = {
@@ -70,7 +69,6 @@ export function TrackTable({
           const playingThis = isCurrent && isPlaying;
           const project = track.projectId ? projectsById.get(track.projectId) : null;
           const hasShare = sharedTrackIds.has(track.id);
-          const rating = combinedRating(track);
           return (
             <div
               key={track.id}
@@ -123,7 +121,6 @@ export function TrackTable({
                     </span>
                   ) : null}
                   {track.version > 1 && <span className="version-pill">v{track.version}</span>}
-                  {rating.count > 0 && <RatingBadge avg={rating.avg} count={rating.count} size={12} />}
                 </div>
                 <div className="track-sub">
                   {showProject ? (

@@ -2,7 +2,7 @@ import { audioExtension } from './audioFiles';
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from './format';
 import { browserSupabase } from './supabase/browser';
 import { MUSIC_BUCKET, SUPABASE_KEY, SUPABASE_URL } from './supabase/config';
-import type { Account, DiscoverItem, LibraryData, LockedSharePayload, SharePayload, SocialPage } from './types';
+import type { Account, LibraryData, LockedSharePayload, SharePayload } from './types';
 
 export type ShareResult =
   | { httpStatus: number; data: SharePayload | LockedSharePayload; error?: string }
@@ -208,56 +208,6 @@ export async function apiRecordPlay(
   const data = await parseJson(res);
   if (!res.ok) throw new Error(data?.error || 'Could not record the listen.');
   return data as { plays: number; listeners: number };
-}
-
-export async function apiRateShare(
-  token: string,
-  trackId: string,
-  stars: number,
-  password?: string,
-): Promise<{ ratingsSum: number; ratingsCount: number }> {
-  const res = await fetch(`/api/share/${encodeURIComponent(token)}/rate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ trackId, stars, password }),
-  });
-  const data = await parseJson(res);
-  if (!res.ok) throw new Error(data?.error || 'Could not send your rating.');
-  return data as { ratingsSum: number; ratingsCount: number };
-}
-
-export async function apiDiscover(): Promise<DiscoverItem[]> {
-  const res = await fetch('/api/discover', { cache: 'no-store' });
-  const data = await parseJson(res);
-  if (!res.ok) throw new Error(data?.error || 'Could not load Discover.');
-  return (data?.items ?? []) as DiscoverItem[];
-}
-
-type SocialChange =
-  | { kind: 'song'; trackId: string; note: string }
-  | { kind: 'blog'; title: string; body: string }
-  | { kind: 'remove-song'; token: string }
-  | { kind: 'remove-blog'; id: string }
-  | { kind: 'report-song'; token: string }
-  | { kind: 'report-blog'; id: string };
-
-export async function apiSocial(): Promise<SocialPage> {
-  const res = await fetch('/api/social', { cache: 'no-store' });
-  const data = await parseJson(res);
-  if (!res.ok) throw new Error(await failMessage(res, data));
-  return data as SocialPage;
-}
-
-/** Posts to the social page, or takes something of yours down. */
-export async function apiSocialChange(change: SocialChange): Promise<{ page: SocialPage; library: LibraryData }> {
-  const res = await fetch('/api/social', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(change),
-  });
-  const data = await parseJson(res);
-  if (!res.ok) throw new Error(await failMessage(res, data));
-  return data as { page: SocialPage; library: LibraryData };
 }
 
 /** The address that saves a file to disk under a readable name. */

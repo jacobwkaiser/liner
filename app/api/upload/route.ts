@@ -72,7 +72,6 @@ export async function POST(request: Request) {
       currentVersionId: versionId,
       versions: [version],
       notes: '',
-      favorite: false,
       bpm: null,
       musicalKey: '',
       plays: 0,

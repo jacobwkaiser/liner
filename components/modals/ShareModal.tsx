@@ -83,7 +83,6 @@ export function ShareModal({
         options: {
           password: setupPasswordOn ? setupPassword.trim() : '',
           allowDownload,
-          listed: false,
         },
       });
       onDataChange(next);
@@ -135,7 +134,7 @@ export function ShareModal({
       return;
     }
     const ok = await patchShare(
-      { password: value, listed: false },
+      { password: value },
       pwMode === 'change' ? 'Password updated' : 'Password protection is on',
       'password',
     );
@@ -286,9 +285,7 @@ export function ShareModal({
               </span>
               <div className="setting-copy">
                 <strong>Password protection</strong>
-                <small>{share.listed
-                    ? 'This song is posted on Social. Adding a password takes it off that page.'
-                    : 'Require a password before anyone can listen.'}</small>
+                <small>Require a password before anyone can listen.</small>
               </div>
               {share.hasPassword && pwMode === 'idle' && (
                 <button type="button" className="btn btn-sm" onClick={() => setPwMode('change')} disabled={busyKey !== null}>

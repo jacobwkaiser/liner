@@ -1,7 +1,7 @@
 /* Floating player dock */
 .player-dock-wrap {
   position: fixed;
-  left: var(--sidebar-w);
+  left: 0;
   right: 0;
   bottom: 16px;
   z-index: 55;
@@ -714,25 +714,4 @@ input[type='range']::-moz-range-thumb {
   height: 3px;
   border-radius: 50%;
   background: var(--muted-2);
-}
-
-/* Five star rating in the player dock */
-.pd-rate {
-  display: inline-flex;
-  align-items: center;
-  height: 30px;
-  padding: 0 4px;
-  flex-shrink: 0;
-}
-
-.pd-rate .star-rating .star {
-  color: rgba(247, 244, 236, 0.32);
-}
-
-.pd-rate .star-rating .star.is-on {
-  color: var(--orange);
-}
-
-.pd-rate .star-rating button.star:hover {
-  background: rgba(255, 255, 255, 0.1);
 }

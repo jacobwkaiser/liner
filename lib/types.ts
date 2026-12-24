@@ -29,15 +29,10 @@ export type Track = {
   currentVersionId: string;
   versions: TrackVersion[];
   notes: string;
-  /** Old single on/off favorite. Kept so old libraries load. Use `rating` instead. */
-  favorite?: boolean;
-  /** Your own rating for this track, from 1 to 5 stars. 0 means not rated. */
+  /** Star ratings are not shown in this version. They are carried along so saving never erases them. */
   rating?: number;
-  /** Sum of star ratings from listeners on share links. */
   ratingsSum?: number;
-  /** How many listeners have rated this track on share links. */
   ratingsCount?: number;
-  /** How many listener ratings were 5 stars. Missing in old libraries; treat as 0. */
   ratingsFive?: number;
   /** Pinned tracks stay at the top of lists. */
   pinned?: boolean;
@@ -118,8 +113,6 @@ export type Db = {
   tracks: Track[];
   shares: Share[];
   activity: ActivityItem[];
-  /** What Maya posted on the social page. Demo library only; accounts keep posts in the database. */
-  demoPosts?: { id: string; shareId?: string; title: string; body: string; createdAt: string }[];
   createdAt: string;
   updatedAt: string;
 };
@@ -131,7 +124,7 @@ export type Account = {
   demo: boolean;
   /** False until the welcome tour has been seen. */
   onboarded: boolean;
-  /** Saved solar system look. See lib/customize.ts. */
+  /** Saved look from the full version of orbit. Only the sky is used here. See lib/sky.ts. */
   look: unknown;
 };
 
@@ -149,31 +142,12 @@ export type PublicTrack = {
   artwork: string;
   bpm: number | null;
   musicalKey: string;
-  /** Sum of star ratings from listeners. Divide by `ratingsCount` for the average. */
-  ratingsSum: number;
-  ratingsCount: number;
 };
 
 export type PublicOwner = {
   name: string;
   handle: string;
   studioName: string;
-};
-
-export type DiscoverItem = {
-  token: string;
-  targetType: 'project' | 'track';
-  title: string;
-  description: string;
-  artwork: string;
-  creator: PublicOwner;
-  trackCount: number;
-  duration: number;
-  plays: number;
-  listeners: number;
-  passwordProtected: boolean;
-  previewTracks: Array<{ title: string; duration: number }>;
-  createdAt: string;
 };
 
 export type SharePayload = {
@@ -207,37 +181,9 @@ export type LockedSharePayload = {
 };
 
 export type TrackPatch = Partial<
-  Pick<Track, 'title' | 'projectId' | 'folderId' | 'notes' | 'bpm' | 'musicalKey' | 'artwork' | 'rating'>
+  Pick<Track, 'title' | 'projectId' | 'folderId' | 'notes' | 'bpm' | 'musicalKey' | 'artwork'>
 >;
 
 export type ProjectPatch = Partial<
   Pick<Project, 'title' | 'description' | 'artwork' | 'folderId' | 'tags' | 'credits'>
 >;
-
-/** A song or album someone posted on the social page. */
-export type SocialSong = {
-  token: string;
-  /** What the poster wrote, or empty. */
-  note: string;
-  title: string;
-  /** Set when this is a whole album. */
-  trackCount: number;
-  artwork: string;
-  tags: string[];
-  plays: number;
-  author: { name: string; handle: string };
-  mine: boolean;
-  postedAt: string;
-  tracks: PublicTrack[];
-};
-
-export type SocialPost = {
-  id: string;
-  title: string;
-  body: string;
-  author: { name: string; handle: string };
-  mine: boolean;
-  createdAt: string;
-};
-
-export type SocialPage = { songs: SocialSong[]; posts: SocialPost[] };

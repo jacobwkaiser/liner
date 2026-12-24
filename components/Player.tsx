@@ -21,9 +21,7 @@ import { useEffect, useRef } from 'react';
 import { clamp, cn, formatBytes, formatDuration, formatRelative, pluralize } from '@/lib/format';
 import type { Project } from '@/lib/types';
 import type { PlayerController } from '@/lib/useAudioPlayer';
-import { isGuestTrack } from '@/lib/socialTracks';
 import { PlayerDock } from './PlayerDock';
-import { StarRating } from './StarRating';
 import { Waveform } from './Waveform';
 
 type PlayerProps = {
@@ -31,8 +29,6 @@ type PlayerProps = {
   projects: Project[];
   expanded: boolean;
   onExpandedChange: (open: boolean) => void;
-  /** Sets your own star rating for a track. 0 clears it. */
-  onSetRating: (trackId: string, rating: number) => void;
   onOpenTrack: (trackId: string) => void;
   onOpenSettings: (trackId: string) => void;
   onOpenProject: (projectId: string) => void;
@@ -115,7 +111,6 @@ export function Player({
   projects,
   expanded,
   onExpandedChange,
-  onSetRating,
   onOpenTrack,
   onOpenSettings,
   onOpenProject,
@@ -123,7 +118,6 @@ export function Player({
 }: PlayerProps) {
   const track = player.currentTrack;
   const duration = player.duration || track?.duration || 0;
-  const guest = !!track && isGuestTrack(track.id);
   const project = track?.projectId ? projects.find((p) => p.id === track.projectId) : null;
 
   useEffect(() => {
@@ -177,25 +171,13 @@ export function Player({
               </span>
             </button>
             <div className="pd-meta">
-              {guest ? (
-                <span className="pd-title" title={track.title}>{track.title}</span>
-              ) : (
-                <button type="button" className="pd-title" onClick={() => onOpenTrack(track.id)} title={track.title}>
-                  {track.title}
-                </button>
-              )}
+              <button type="button" className="pd-title" onClick={() => onOpenTrack(track.id)} title={track.title}>
+                {track.title}
+              </button>
               <span className="pd-sub">
-                {guest ? `by ${track.artist}` : `${project ? project.title : 'Single'} · v${track.version}`}
+                {project ? project.title : 'Single'} · v{track.version}
               </span>
             </div>
-            {!guest && <span className="pd-rate" title={track.rating ? `Your rating: ${track.rating} of 5 stars` : 'Rate this track from 1 to 5 stars'}>
-              <StarRating
-                value={track.rating ?? 0}
-                onChange={(next) => onSetRating(track.id, next)}
-                size={14}
-                label={`Rate ${track.title} from 1 to 5 stars`}
-              />
-            </span>}
           </div>
 
           <div className="pd-center">
@@ -289,7 +271,6 @@ export function Player({
             <div className="np-top">
               <span className="eyebrow">[ now playing · {pluralize(queueCount, 'track')} in queue ]</span>
               <div className="np-top-actions">
-                {!guest && <>
                 <button type="button" className="icon-btn bordered" onClick={() => onShareTrack(track.id)} title="Share track">
                   <Link2 size={16} />
                 </button>
@@ -305,7 +286,6 @@ export function Player({
                 >
                   <SlidersHorizontal size={16} />
                 </button>
-                </>}
                 <button type="button" className="icon-btn bordered" onClick={() => onExpandedChange(false)} aria-label="Close">
                   <X size={18} />
                 </button>
