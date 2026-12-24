@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { clamp, cn, formatBytes, formatDuration, formatRelative, pluralize } from '@/lib/format';
+import { artistLine, clamp, cn, formatBytes, formatDuration, formatRelative, pluralize } from '@/lib/format';
 import type { Project } from '@/lib/types';
 import type { PlayerController } from '@/lib/useAudioPlayer';
 import { PlayerDock } from './PlayerDock';
@@ -33,6 +33,8 @@ type PlayerProps = {
   onOpenSettings: (trackId: string) => void;
   onOpenProject: (projectId: string) => void;
   onShareTrack: (trackId: string) => void;
+  /** Set when the song playing is someone else's, from the orbit. Opening it goes to its disc instead. */
+  onOpenDisc?: () => void;
 };
 
 function SeekWave({
@@ -115,7 +117,9 @@ export function Player({
   onOpenSettings,
   onOpenProject,
   onShareTrack,
+  onOpenDisc,
 }: PlayerProps) {
+  const openMore = () => (onOpenDisc ? onOpenDisc() : onExpandedChange(true));
   const track = player.currentTrack;
   const duration = player.duration || track?.duration || 0;
   const project = track?.projectId ? projects.find((p) => p.id === track.projectId) : null;
@@ -161,9 +165,9 @@ export function Player({
             <button
               type="button"
               className="pd-cover"
-              onClick={() => onExpandedChange(true)}
-              aria-label="Open now playing"
-              title="Open now playing"
+              onClick={openMore}
+              aria-label={onOpenDisc ? 'Go to its disc' : 'Open now playing'}
+              title={onOpenDisc ? 'Go to its disc' : 'Open now playing'}
             >
               <img src={track.artwork} alt="" />
               <span className="pd-cover-veil">
@@ -171,11 +175,11 @@ export function Player({
               </span>
             </button>
             <div className="pd-meta">
-              <button type="button" className="pd-title" onClick={() => onOpenTrack(track.id)} title={track.title}>
+              <button type="button" className="pd-title" onClick={() => (onOpenDisc ? onOpenDisc() : onOpenTrack(track.id))} title={track.title}>
                 {track.title}
               </button>
               <span className="pd-sub">
-                {project ? project.title : 'Single'} · v{track.version}
+                {artistLine(track.artists) || (project ? project.title : onOpenDisc ? 'From the orbit' : 'Single')}{!onOpenDisc && ` · v${track.version}`}
               </span>
             </div>
           </div>
@@ -230,7 +234,7 @@ export function Player({
           </div>
 
           <div className="pd-right">
-            <button
+            {!onOpenDisc && <button
               type="button"
               className={cn('icon-btn pd-btn pd-tune-btn', player.loopA != null && 'is-on')}
               onClick={() => onExpandedChange(true)}
@@ -238,7 +242,7 @@ export function Player({
               title="Loop a part"
             >
               <AudioLines size={17} />
-            </button>
+            </button>}
             <div className="pd-volume">
               <Volume2 size={16} />
               <input
@@ -254,9 +258,9 @@ export function Player({
             <button
               type="button"
               className="icon-btn pd-btn pd-expand"
-              onClick={() => onExpandedChange(true)}
-              aria-label="Open now playing"
-              title="Now playing"
+              onClick={openMore}
+              aria-label={onOpenDisc ? 'Go to its disc' : 'Open now playing'}
+              title={onOpenDisc ? 'Go to its disc' : 'Now playing'}
             >
               <ChevronUp size={19} />
             </button>
@@ -264,7 +268,7 @@ export function Player({
         </div>
       </PlayerDock>
 
-      {expanded && (
+      {expanded && !onOpenDisc && (
         <div className="np-overlay" role="dialog" aria-modal="true" aria-label="Now playing">
           <button type="button" className="np-backdrop" onClick={() => onExpandedChange(false)} aria-label="Close now playing" />
           <div className="np-sheet">
@@ -303,6 +307,7 @@ export function Player({
               <div className="np-right">
                 <span className="eyebrow">[ {project ? `from ${project.title}` : 'single'} · version {track.version} ]</span>
                 <h2>{track.title}</h2>
+                {track.artists?.length ? <p className="song-artists">{artistLine(track.artists)}</p> : null}
                 <div className="np-meta-row">
                   {project ? (
                     <button

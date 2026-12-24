@@ -8,11 +8,13 @@ export function Logo({
   onClick,
   popoverTarget,
   label = 'orbit home',
+  title,
   className,
 }: {
   onClick?: () => void;
   popoverTarget?: string;
   label?: string;
+  title?: string;
   className?: string;
 }) {
   const inner = (
@@ -21,7 +23,7 @@ export function Logo({
   );
   if (onClick || popoverTarget) {
     return (
-      <button type="button" onClick={onClick} popoverTarget={popoverTarget} className={cn('logo', className)} aria-label={label}>
+      <button type="button" onClick={onClick} popoverTarget={popoverTarget} className={cn('logo', className)} aria-label={label} title={title}>
         {inner}
       </button>
     );

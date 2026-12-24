@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { newId, sanitizeDb } from '@/lib/store';
-import { libraryErrorResponse, openLibrary, type OpenLibrary } from '@/lib/library';
+import { LibraryError, libraryErrorResponse, openLibrary, type OpenLibrary } from '@/lib/library';
 import { ensureShare } from '@/lib/share';
 import type { ActivityItem, Db, Project, Track } from '@/lib/types';
 
@@ -112,6 +112,17 @@ export async function POST(request: Request) {
           track.bpm = bpm && Number.isFinite(bpm) && bpm > 20 && bpm < 300 ? Math.round(bpm) : null;
         }
         track.updatedAt = now;
+        break;
+      }
+
+      case 'setArtists': {
+        const track = db.tracks.find((t) => t.id === body.trackId && !t.deletedAt);
+        if (!track) throw new ActionError('Track not found.', 404);
+        const artists = (Array.isArray(body.artists) ? body.artists : []).slice(0, 12)
+          .map((a: Record<string, unknown> | null) => ({ name: cleanString(a?.name, 60), handle: cleanString(a?.handle, 24) || undefined }))
+          .filter((a) => a.name || a.handle)
+          .map((a) => ({ ...a, name: a.name || `@${a.handle}` }));
+        await library.setArtists(track, artists);
         break;
       }
 
@@ -347,6 +358,7 @@ export async function POST(request: Request) {
         throw new ActionError('Unknown action.', 400);
     }
   } catch (err) {
+    if (err instanceof LibraryError) return libraryErrorResponse(err);
     if (err instanceof ActionError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }

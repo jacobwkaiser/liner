@@ -13,14 +13,15 @@ A solo artist or producer with unreleased music: demos, rough mixes, and several
 orbit houses unreleased music and makes sharing it easy. Success is: upload a track, keep its versions together, group tracks into projects, and send a friend a clean link they can press play on.
 
 ## Positioning
-A quiet, private home for unreleased music, built for sharing with friends rather than publishing to the world.
+A quiet, private home for unreleased music, with one shared orbit for the songs you choose to make public.
 
 ## Operating Context
 Used on a Mac or phone, usually by one person at a time. Audio is the content: tracks have versions, durations and waveforms. The public share page is opened by friends on any device.
 
 ## Capabilities and Constraints
 This is the music-only version (branch `music-only`, December 23, 2026). It has one home page, a grid of projects and loose songs with search, sorting and a list view, plus upload, versions, notes, the audio player, Trash, and private share links with a public listen page.
-Left out of this version: the sun and orbits, Customize, the tour, Social, Discover, star ratings and voice recording. They are still in the full version on `supabase-backend`.
+The orbit (branch `group-orbits`) is one public solar system for the whole app: anyone can listen, and anyone with an account can add their own songs as discs. The most played songs sit closest to the sun. Private groups are set aside. Songs can also be tagged with artists.
+Left out of this version: the personal sun and orbits, Customize, the tour, Social, Discover, star ratings and voice recording. They are still in the full version on `supabase-backend`.
 Removed on December 21, 2026 (see HANDOFF.md): Activity, Starred, star points and shop, gifts, flair, stems, speed and pitch, discs, admin menu, desktop app.
 Accounts and music are in Supabase; the seeded demo is for testing on a developer computer only.
 Two people (Brady and Jacob) are building it and review each other's work through pull requests on GitHub.

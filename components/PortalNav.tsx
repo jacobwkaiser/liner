@@ -1,33 +1,27 @@
 import type { View } from '@/lib/views';
 import { Logo } from './Logo';
+import { PageTabs } from './PageTabs';
 
 /** Logo, account links and the page tabs, at the top of every page. */
-export function PortalNav({ view, trashCount, onNavigate, onEditProfile, onLogOut }: {
+export function PortalNav({ view, trashCount, inviteCount, onNavigate, onOrbit, onEditProfile, onLogOut }: {
   view: View;
   trashCount: number;
+  inviteCount: number;
   onNavigate: (view: View) => void;
+  onOrbit: () => void;
   onEditProfile: () => void;
   onLogOut: () => void;
 }) {
-  // Projects and tracks belong to My Music.
-  const current = view === 'shares' || view === 'trash' ? view : 'music';
-  const tab = (to: View, label: string) => (
-    <button type="button" aria-current={current === to ? 'page' : undefined} onClick={() => onNavigate(to)}>{label}</button>
-  );
   return (
     <header className="portal-head">
       <div className="portal-top">
-        <Logo onClick={() => onNavigate('music')} label="Back to your music" />
+        <Logo onClick={onOrbit} label="Go to the orbit" title="Go to the orbit" />
         <nav className="rt-pipes" aria-label="Account">
           <span><button type="button" className="rt-link" onClick={onEditProfile}>My Profile</button></span>
           <span><button type="button" className="rt-link" onClick={onLogOut}>Log Out</button></span>
         </nav>
       </div>
-      <nav className="rt-tabs" aria-label="Pages">
-        {tab('music', 'My Music')}
-        {tab('shares', 'Shared Links')}
-        {tab('trash', trashCount ? `Trash (${trashCount})` : 'Trash')}
-      </nav>
+      <PageTabs view={view} trashCount={trashCount} inviteCount={inviteCount} onNavigate={onNavigate} />
     </header>
   );
 }

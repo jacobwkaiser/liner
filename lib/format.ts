@@ -1,8 +1,11 @@
-import type { Project, Track } from './types';
+import type { Artist, Project, Track } from './types';
 
 export function cn(...parts: Array<string | false | null | undefined>) {
   return parts.filter(Boolean).join(' ');
 }
+
+/** "Ann, DJ Koze", or nothing when nobody is tagged. */
+export const artistLine = (artists?: Artist[]) => (artists ?? []).map((a) => a.name).join(', ');
 
 export function pad2(n: number) {
   return String(Math.max(0, Math.floor(n))).padStart(2, '0');

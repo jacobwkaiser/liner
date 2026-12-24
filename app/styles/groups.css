@@ -1,0 +1,56 @@
+/* Tagged artists, and the Groups page. A group's own solar system is in orbit.css. */
+.retro .song-artists { margin: 2px 0 8px; color: var(--rt-gold); font-size: 15px; }
+.track-artists { color: var(--rt-gold); }
+.artists-field ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.artists-field li { display: flex; align-items: center; gap: 6px; padding: 2px 3px 2px 8px; color: var(--rt-text); font-size: 13px; background: var(--rt-box-2); border: 1px solid var(--rt-rule); }
+.artists-field li small { color: var(--rt-dim); }
+.artists-field li button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; color: var(--rt-link); cursor: pointer; }
+.artists-field li button:hover { color: var(--rt-link-hot); }
+.artists-add { display: flex; gap: 8px; }
+.artists-add input { flex: 1; min-width: 0; }
+.artists-add .btn { height: 30px; }
+
+/* The Groups tab: a wall of little suns. */
+.groups .music-bar { justify-content: space-between; }
+.retro .groups .music-bar h1 { margin: 0 4px; color: var(--rt-bar-ink); font: bold 16px/32px var(--rt-font); }
+.groups-wait { display: grid; place-items: center; min-height: 240px; }
+.group-suns { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 26px; margin: 0; padding: 30px 0 0; list-style: none; }
+.group-suns button { display: grid; justify-items: center; gap: 2px; width: 100%; padding: 0 0 8px; text-align: center; cursor: pointer; }
+.groups canvas { width: 252px; max-width: 100%; height: auto; aspect-ratio: 84 / 60; image-rendering: pixelated; }
+.group-suns strong { color: var(--rt-link); font-size: 16px; text-decoration: underline; overflow-wrap: anywhere; }
+.group-suns button:hover strong { color: var(--rt-link-hot); }
+.group-suns span { color: var(--rt-dim); font-size: 12px; }
+.group-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding: 10px 12px; background: var(--rt-box); border: 1px solid var(--rt-rule); }
+.group-note p { flex: 1 1 220px; margin: 0; font-size: 13px; }
+.group-note.is-quiet p { color: var(--rt-dim); }
+.group-suns + .group-note { margin-top: 34px; }
+
+.group-form { display: grid; gap: 14px; }
+.group-form > .btn { justify-self: start; }
+.group-form p { margin: 0; font-size: 13px; line-height: 1.45; }
+.group-form p + p { margin-top: -6px; }
+.group-form section { display: grid; gap: 6px; }
+.retro .group-form h3 { margin: 0; font: bold 13px/1.4 var(--rt-font); }
+.group-form .rt-link { display: inline; font-size: inherit; }
+.group-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.group-row input { flex: 1 1 160px; min-width: 0; }
+.group-row .btn { height: 28px; }
+.group-people { margin: 0; padding: 0; list-style: none; border: 1px solid var(--rt-rule); }
+.group-people li { display: flex; align-items: center; gap: 8px; padding: 5px 8px; font-size: 13px; }
+.group-people li + li { border-top: 1px dashed #294575; }
+.group-people span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.group-people small { color: var(--rt-dim); }
+.group-people i { flex: none; width: 10px; height: 10px; border: 1px solid rgb(255 255 255 / 55%); }
+.group-search { display: flex; align-items: center; gap: 8px; }
+.group-pick { max-height: 44dvh; overflow-y: auto; border: 1px solid var(--rt-rule); }
+.group-pick fieldset { margin: 0; padding: 0; border: 0; }
+.group-pick legend { display: flex; justify-content: space-between; gap: 10px; width: 100%; padding: 4px 9px; color: #fff; font-size: 12px; font-weight: bold; background: var(--rt-blue); }
+.retro .group-pick legend .rt-link { color: #fff; text-decoration: underline; }
+.group-pick label { display: flex; align-items: center; gap: 9px; padding: 5px 9px; font-size: 13px; cursor: pointer; }
+.group-pick label:hover { background: var(--rt-box-2); }
+.group-pick label + label { border-top: 1px dashed #294575; }
+.group-pick img { width: 32px; height: 32px; object-fit: cover; }
+.group-pick label > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.group-pick small { color: var(--rt-dim); font-size: 12px; }
+.group-pick span small { display: block; color: var(--rt-gold); }
+@media (pointer: coarse) { .group-row .btn { height: 40px; } .group-pick label { min-height: 46px; } }

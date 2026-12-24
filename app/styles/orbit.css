@@ -1,0 +1,103 @@
+/* A group's solar system. The pictures are painted by lib/orbit/scene.ts; boxes and buttons come from retro.css. */
+.orbit-page { position: fixed; inset: 0; overflow: hidden; background: #050508; }
+.orbit-layer, .orbit-sun { position: absolute; top: 0; left: 0; max-width: none; image-rendering: pixelated; }
+.orbit-sun { pointer-events: none; }
+.orbit-front { touch-action: none; cursor: grab; }
+.orbit-front:active { cursor: grabbing; }
+.orbit-lines { position: absolute; inset: 0; pointer-events: none; opacity: .3; background: repeating-linear-gradient(rgb(0 0 0 / 55%) 0 1px, transparent 1px 4px); }
+
+.orbit-names { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.orbit-names > * { position: absolute; top: 0; left: 0; margin: 0; white-space: nowrap; text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000; }
+.retro .orbit-names h1 { color: #fff; font: bold 20px/1.2 var(--rt-font); transition: opacity 160ms; }
+.retro .orbit-names button { padding: 2px 5px; color: #e4e8f3; font: bold 12px/16px var(--rt-font); cursor: pointer; pointer-events: auto; animation: orbit-in 160ms; transition: opacity 160ms; }
+.orbit-names button::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; background: var(--who); }
+.orbit-names button.is-gone { opacity: 0; }
+.retro .orbit-names button:is(:hover, .is-hot) { z-index: 1; color: var(--rt-link-hot); text-decoration: underline; }
+@keyframes orbit-in { from { opacity: 0; } }
+
+.orbit-head { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: flex-end; gap: 22px; padding: 12px 20px 0; pointer-events: none; }
+.orbit-head > * { pointer-events: auto; }
+.orbit-head .logo-img { height: 46px; }
+.orbit-tools { display: flex; gap: 8px; margin-left: auto; }
+.orbit-people-open { display: none; }
+
+.orbit-people { position: absolute; top: 76px; right: 20px; width: 190px; max-height: calc(100dvh - 150px); overflow-y: auto; background: var(--rt-box); border: 1px solid var(--rt-rule); }
+.orbit-people h2 { margin: 0; padding: 5px 9px; color: #fff; font: bold 12px/18px var(--rt-font); background: var(--rt-blue); }
+.orbit-people ul { margin: 0; padding: 0; list-style: none; }
+.orbit-people li + li { border-top: 1px dashed #294575; }
+.orbit-people button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 9px; color: var(--rt-link); font-size: 13px; text-align: left; cursor: pointer; }
+.orbit-people button:hover { color: var(--rt-link-hot); background: var(--rt-box-2); }
+.orbit-people button[aria-pressed='true'] { color: #fff; background: #1d3a73; }
+.orbit-people span { flex: 1; text-decoration: underline; }
+.orbit-people small { color: var(--rt-dim); font-size: 12px; }
+.orbit-page i { flex: none; display: inline-block; width: 10px; height: 10px; border: 1px solid rgb(255 255 255 / 55%); }
+
+.orbit-tip { position: absolute; top: 0; left: 0; z-index: 2; display: flex; align-items: center; gap: 10px; max-width: 280px; padding: 6px; background: var(--rt-box); border: 1px solid var(--rt-rule); pointer-events: none; }
+.orbit-tip img { width: 58px; height: 58px; object-fit: cover; }
+.orbit-tip b, .orbit-tip span { display: block; font-size: 13px; line-height: 1.35; }
+.orbit-tip span { color: var(--rt-dim); font-size: 12px; }
+
+.orbit-card { position: absolute; left: 28px; bottom: 28px; width: 384px; max-width: calc(100vw - 24px); padding: 12px; background: var(--rt-box); border: 1px solid var(--rt-rule); outline: 1px solid var(--rt-rule); outline-offset: 2px; }
+.orbit-card-top { display: flex; gap: 12px; padding-right: 34px; }
+.orbit-card-top img { width: 84px; height: 84px; object-fit: cover; border: 3px solid #f3f2ee; }
+.retro .orbit-card h2 { margin: 2px 0 4px; color: #fff; font: bold 19px/1.2 var(--rt-font); }
+.orbit-card p { margin: 0 0 2px; color: var(--rt-dim); font-size: 12px; }
+.orbit-close { position: absolute; top: 8px; right: 8px; }
+.orbit-card-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.orbit-card-row > span { flex: 1; color: var(--rt-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+.orbit-page .orbit-ball { position: static; width: 42px; height: 42px; }
+
+.orbit-foot { position: absolute; left: 20px; right: 20px; bottom: 16px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+.orbit-foot > * { display: flex; align-items: center; gap: 6px; pointer-events: auto; }
+.orbit-sample { margin-left: 44px; }
+.orbit-sample span { margin-right: 4px; color: var(--rt-dim); font-size: 12px; }
+
+@media (max-width: 759px) {
+  .orbit-head { flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 10px 0; }
+  .orbit-head .logo-img { height: 34px; }
+  .orbit-head .rt-tabs { order: 3; width: 100%; }
+  .retro .orbit-head .rt-tabs button { flex: 1; padding: 0 4px; font-size: 12px; }
+  .orbit-people-open { display: inline-flex; }
+  .orbit-people { display: none; top: 104px; right: 10px; max-height: 60dvh; }
+  .orbit-people.is-open { display: block; }
+  .orbit-people button { min-height: 40px; }
+  .orbit-foot { left: 10px; right: 10px; }
+  .orbit-sample span { display: none; }
+  .orbit-card { left: 12px; bottom: 14px; }
+}
+
+.orbit-page .song-artists { margin: 0 0 3px; color: var(--rt-gold); font-size: 13px; }
+.orbit-page .orbit-error { margin-top: 8px; color: #ff9b8f; }
+.orbit-page em { color: var(--rt-dim); font-size: 12px; font-style: normal; }
+.orbit-card-row .icon-btn { flex: none; }
+.orbit-people-tools { display: flex; gap: 6px; padding: 8px 9px; border-top: 1px solid var(--rt-rule); }
+.retro .orbit-people-tools button { display: inline-flex; justify-content: center; width: auto; padding: 0 9px; color: #111; }
+.orbit-empty { position: absolute; left: 50%; bottom: 17%; width: min(340px, 86vw); margin: 0; color: var(--rt-text); font-size: 14px; text-align: center; transform: translateX(-50%); pointer-events: none; }
+.is-docked .orbit-foot { bottom: 104px; }
+
+/* The public orbit: search and hot songs beside it, and more to do on the card. */
+.orbit-page [hidden] { display: none; }
+.orbit-people.is-wide { width: 230px; }
+.orbit-search { display: flex; align-items: center; gap: 6px; padding: 7px 9px; color: var(--rt-dim); border-bottom: 1px solid var(--rt-rule); }
+.orbit-search input { flex: 1; min-width: 0; height: 26px; }
+.orbit-people h3 { display: flex; justify-content: space-between; margin: 0; padding: 6px 9px 3px; font: bold 12px/16px var(--rt-font); color: var(--rt-text); }
+.orbit-people p { display: flex; align-items: center; gap: 6px; margin: 0; padding: 9px; color: var(--rt-dim); font-size: 13px; overflow-wrap: anywhere; }
+.orbit-people .orbit-row { min-width: 0; text-decoration: none; }
+.orbit-row b, .orbit-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.orbit-row b { font-weight: normal; text-decoration: underline; }
+.retro .orbit-people .orbit-only { color: #fff; background: #1d3a73; }
+.orbit-only svg { flex: none; }
+.orbit-card-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #294575; }
+.orbit-card-more label, .orbit-allow, .orbit-reasons label { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.orbit-card-top > div { min-width: 0; overflow-wrap: anywhere; }
+.orbit-card p .rt-link { display: inline; font-size: inherit; }
+.orbit-reasons { display: grid; gap: 7px; margin: 0; padding: 0; border: 0; }
+.orbit-reasons legend { padding: 0 0 6px; font-size: 13px; font-weight: bold; }
+.orbit-report { grid-template-columns: 64px 1fr; align-items: start; padding-bottom: 12px; border-bottom: 1px dashed #294575; }
+.orbit-report img { width: 64px; height: 64px; object-fit: cover; }
+.orbit-report > div { display: grid; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.orbit-report ul { margin: 0; padding: 0 0 0 16px; font-size: 13px; }
+.orbit-wait { display: grid; place-content: center; justify-items: center; gap: 12px; min-height: 240px; }
+.orbit-visitor { position: relative; display: grid; justify-items: center; gap: 20px; padding: 24px; }
+@media (max-width: 759px) { .orbit-people.is-wide { left: 10px; width: auto; } }
+@media (pointer: coarse) { .orbit-card-more .btn, .orbit-card-more label { min-height: 40px; } .orbit-search input { height: 36px; font-size: 16px; } }

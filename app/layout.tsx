@@ -11,6 +11,7 @@ import './styles/responsive.css';
 import './styles/space.css';
 import './styles/retro.css';
 import './styles/music.css';
+import './styles/groups.css';
 
 export const metadata: Metadata = {
   title: 'orbit',

@@ -9,3 +9,10 @@
 .space-vignette { position: absolute; inset: 0; opacity: var(--vignette, 1); background: radial-gradient(ellipse at 50% 50%, transparent 36%, rgb(2 3 8 / 78%) 100%); }
 .space-grain-mask { position: absolute; inset: 0; }
 .space-grain { position: absolute; inset: 0; opacity: calc(0.55 * var(--grain, 1)); background: repeating-linear-gradient(rgb(0 0 0 / 55%) 0 1px, transparent 1px 4px); }
+
+/* The way to the orbit after pressing the logo. See lib/orbit/arrive.ts. */
+.arrive { position: fixed; top: 0; left: 0; z-index: 30; pointer-events: none; image-rendering: pixelated; }
+canvas.arrive { width: 100vw; height: 100dvh; }
+.app-main.arrive-ghost { position: fixed; z-index: 29; margin: 0; pointer-events: none; will-change: transform, opacity; }
+[data-arriving] :is(.orbit-page, .app-main:not(.arrive-ghost)) { opacity: 0; }
+.retro .arrive-ghost *:not(#_) { animation: none; transition: none; }

@@ -2,16 +2,49 @@
 
 Read this first if you are picking the project up, including on another computer. It covers what the app is, where the work stands, how to get the latest files, how to run and check it, and the traps to avoid.
 
-Last updated: Wednesday, December 23, 2026, for the music-only version.
+Last updated: Wednesday, December 23, 2026, for the public orbit (branch `group-orbits`).
 
-## This branch: orbit with only the music
+## This branch: one public orbit
+
+`group-orbits` was branched from `music-only` (`091b851`). It first added groups, which Brady then replaced with **one public orbit for the whole app** (December 23, 2026). It also adds tagged artists. Everything in "The version underneath" still applies.
+
+**The database part is live** (applied December 23, 2026, with Brady's yes): `supabase/migrations/20261224000000_public_orbit.sql`, recorded by Supabase as `20261224050249`. It only added tables, functions and one storage rule. Brady's account is the one admin in `private.orbit_admins`. The app itself is not hosted anywhere yet, so for now the orbit is only reachable from a computer running it.
+
+What Brady decided:
+
+- **Anyone can look and listen**, with no account ("Look around" on the welcome screen, or `/orbit`). Adding songs needs an account. No limit on songs.
+- **Discs everywhere**, one per song, always the newest version. Everyone has their own color, on the line behind their discs. People share orbits. Newer songs have firmer lines.
+- **Hot songs** are the ones played most in the last 7 days. They sit closest to the sun, a little bigger, with a warm rim. No comet tails or sparks.
+- **All plays count, also repeats by one fan.** Your own plays do not, nor do repeats faster than a real listen.
+- **Downloads are off** unless the owner turns them on, song by song. This only hides the button: anything that can be played can be saved by someone determined.
+- **Takedowns:** every song has a Report button. Only accounts in `private.orbit_admins` see reports, take songs down and block people. Jacob can be added later. People can always take out their own songs.
+- **The logo leads to the orbit** (no Orbit tab), with a warp jump Brady picked from three: the stars stretch into lines and you drop out at the orbit (`lib/orbit/arrive.ts`). In the orbit, the logo shows the whole system again.
+- **One sky for everyone:** the pink, blue and gold "nova" clouds, also in the orbit. A sky picked in the full version stays saved in the account but is not shown here.
+
+Worth knowing:
+
+- The page draws the 150 hottest played songs, the 250 newest and up to 100 of your own. Search reaches the rest.
+- The browser reports a play after 20 seconds of listening (half of a short song). The database checks the rest and keeps plays for 8 days.
+- A guest is counted by network address, stored scrambled. People on the same network count as one listener. Once it is hosted, check that `private.orbit_listener()` really sees each visitor's address.
+- An open orbit checks for changes once a minute. File links last an hour, so a song just taken out can still play from a link already opened.
+- Never route the player's audio through Web Audio.
+
+Where things are: `components/orbit/`, `lib/publicOrbit.ts`, `layOutOpen` in `lib/orbit/layout.ts`, `app/orbit/`. `components/groups/GroupSpace.tsx` is the page both the orbit and groups use. `/sample/orbit?songs=400` is a pretend full orbit, in development only.
+
+Checked on a production build against a local stand-in for Supabase: 81 database rule checks, looking and listening signed out, signing up, uploading and adding, one play counted and an own play not, reporting, taking down, putting back, blocking, the download switch, and search among 3,000 songs. On the live project: the locks, who may call what, and a trial run that was undone (add, own play, guest play, report). **Not checked:** a real account adding a song on the live project, and a real phone.
+
+### Groups are set aside
+
+Set `GROUPS_ON` to `true` in `lib/groups.ts` to bring back the Groups tab, group pages and invite links. Their database part (`20261223000000_groups_and_artists.sql`) is live, recorded as `20261224042456`, and unused; do not run `supabase db push` without matching up the history first. Tagged artists come from the same file and are in use. A copy of the project from when groups were on is beside this folder: `../orbit-music-with-groups-2026-12-23.tar.gz`.
+
+## The version underneath: only the music
 
 `music-only` was branched from `supabase-backend` (`5b17663`) at Brady's request. The full version stays on `supabase-backend`.
 
 What Brady decided on December 23, 2026:
 
 - **Home is a grid.** Each project is one square, and a song outside any project gets its own square. The last square adds music. There is no separate Library page: search, sorting, a grid/list switch and Trash are all on the home page.
-- **The pixel sky, grey buttons and logo stay.** The sun, orbits, CDs, stats, Customize and the tour are gone.
+- **The pixel sky, grey buttons and logo stay.** The full version's personal sun, orbits, CDs, stats, Customize and the tour are gone.
 - **Private share links stay.** Social, Discover, star ratings and voice recording are gone.
 
 Do not merge `supabase-backend` in without checking: it would bring the removed parts back.
@@ -42,7 +75,7 @@ To get the current code on another computer:
 ```bash
 git clone https://github.com/jacobwkaiser/liner.git
 cd liner
-git checkout music-only
+git checkout group-orbits   # once it is pushed; music-only before that
 cp .env.example .env.local
 npm install
 npm run dev
@@ -68,7 +101,8 @@ Checked against GitHub on December 22, 2026.
 
 | Branch | Commit | What it is |
 | --- | --- | --- |
-| `music-only` | see `git log` | **This version.** Only the music. |
+| `group-orbits` | see `git log` | **This version.** Music plus the public orbit. Local until Brady asks for a push. |
+| `music-only` | `091b851` | Only the music, no groups. |
 | `supabase-backend` | see `git log` | The full version. Everything since `f05a3e2`, by Brady. Pushed, no pull request. |
 | `orbit-combined` | `f05a3e2` | Local only. Same commit. |
 | `customize-solar-system` | `f05a3e2` | [PR #3](https://github.com/jacobwkaiser/liner/pull/3) into `main`. Open, by Jacob. Three commits; latest is "Performance Update 1". |
@@ -108,7 +142,7 @@ npm run typecheck  # npx tsc --noEmit; must stay clean
 
 ### Welcome screen
 
-`components/Onboarding.tsx` and `app/styles/onboarding.css`: the logo with Sign up and Log in. After signing in you land on the grid. There is no reveal or tour in this version.
+`components/Onboarding.tsx` and `app/styles/onboarding.css`: the logo with Sign up, Log in and Look around. After signing in you land on the grid. There is no reveal or tour in this version.
 
 ### Accounts and Supabase
 
@@ -186,7 +220,7 @@ lib/
   library.ts            opens the signed-in person's library (or the demo)
   cloudLibrary.ts       database rows <-> library, and what changed
   shareAccess.ts        what listeners can open
-  sky.ts                the sky's colours, read from the account
+  sky.ts                the sky's colours, the same for everyone
   uploads.ts            reads and checks uploads
   supabase/             connection helpers
   useAudioPlayer.ts     player; takes a flat Track[]

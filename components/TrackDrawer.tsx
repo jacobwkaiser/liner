@@ -36,6 +36,7 @@ import {
 import type { LibraryData, Track, TrackVersion } from '@/lib/types';
 import type { PlayerController } from '@/lib/useAudioPlayer';
 import type { ToastTone } from '@/lib/views';
+import { ArtistsField } from './ArtistsField';
 import { Waveform } from './Waveform';
 
 type TrackDrawerProps = {
@@ -335,6 +336,12 @@ export function TrackDrawer({
                   maxLength={100}
                 />
               </label>
+              <ArtistsField
+                key={track.id}
+                artists={track.artists ?? []}
+                known={data.tracks.flatMap((t) => t.artists ?? [])}
+                onSave={async (artists) => !!(await runAction('setArtists', { trackId: track.id, artists }))}
+              />
               <label className="drawer-field">
                 <span className="field-label">Project</span>
                 <select

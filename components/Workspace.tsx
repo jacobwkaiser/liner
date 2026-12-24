@@ -7,15 +7,24 @@ import { apiAction, apiDemo, apiLibrary, apiProfile, errorMessage } from '@/lib/
 import { copyToClipboard } from '@/lib/clipboard';
 import { cn } from '@/lib/format';
 import { browserSupabase } from '@/lib/supabase/browser';
+import * as groupsApi from '@/lib/groups';
+import * as orbitApi from '@/lib/publicOrbit';
+import type { GroupSong } from '@/lib/orbit/layout';
 import type { Account, LibraryData, SharePublic, Track } from '@/lib/types';
 import { useAudioPlayer } from '@/lib/useAudioPlayer';
 import type { ToastTone, View } from '@/lib/views';
 import { Modal } from './Modal';
 import { Onboarding, type AccountNotice } from './Onboarding';
 import { Player } from './Player';
+import { GroupsView } from './groups/GroupsView';
+import { useGroups } from './groups/useGroups';
+import { useOrbit, usePlayCount } from './orbit/useOrbit';
+import { PageTabs } from './PageTabs';
 import type { ProjectFormValues } from './modals/ProjectModal';
-import { LogoSpinner } from './Logo';
+import { Logo, LogoSpinner } from './Logo';
 import { PortalNav } from './PortalNav';
+import { arrive } from '@/lib/orbit/arrive';
+import type { Scene } from '@/lib/orbit/scene';
 import { PageSky } from './views/SpaceBackdrop';
 import { MusicView } from './views/MusicView';
 import { ProjectDetail } from './views/ProjectDetail';
@@ -24,11 +33,25 @@ import { SharesView } from './views/SharesView';
 import { TrashView } from './views/TrashView';
 
 // Panels and dialogs load only when they are needed, so the first screen starts faster.
+const GroupSpace = dynamic(() => import('./groups/GroupSpace').then((m) => m.GroupSpace), { ssr: false });
+const OrbitSpace = dynamic(() => import('./orbit/OrbitSpace').then((m) => m.OrbitSpace), { ssr: false });
+const ReportSongModal = dynamic(() => import('./orbit/OrbitModals').then((m) => m.ReportSongModal), { ssr: false });
+const ReportsModal = dynamic(() => import('./orbit/OrbitModals').then((m) => m.ReportsModal), { ssr: false });
+const GroupModals = {
+  New: dynamic(() => import('./groups/GroupModals').then((m) => m.NewGroupModal), { ssr: false }),
+  Join: dynamic(() => import('./groups/GroupModals').then((m) => m.JoinGroupModal), { ssr: false }),
+  Leave: dynamic(() => import('./groups/GroupModals').then((m) => m.LeaveGroupModal), { ssr: false }),
+  Manage: dynamic(() => import('./groups/GroupModals').then((m) => m.ManageGroupModal), { ssr: false }),
+  Add: dynamic(() => import('./groups/GroupModals').then((m) => m.AddSongsModal), { ssr: false }),
+};
 const TrackDrawer = dynamic(() => import('./TrackDrawer').then((m) => m.TrackDrawer), { ssr: false });
 const ProjectModal = dynamic(() => import('./modals/ProjectModal').then((m) => m.ProjectModal), { ssr: false });
 const ProfileModal = dynamic(() => import('./modals/ProfileModal').then((m) => m.ProfileModal), { ssr: false });
 const ShareModal = dynamic(() => import('./modals/ShareModal').then((m) => m.ShareModal), { ssr: false });
 const UploadModal = dynamic(() => import('./modals/UploadModal').then((m) => m.UploadModal), { ssr: false });
+
+/** An invite link waits here while someone signs up or logs in. */
+const JOIN_KEY = 'orbit.join';
 
 /** Anything open on top of the page. Shortcuts and dropped files wait until it closes. */
 const OVERLAYS = '.modal-overlay, .np-overlay, .track-drawer';
@@ -43,7 +66,7 @@ type ConfirmState = {
 
 type ToastItem = { id: string; message: string; tone: ToastTone };
 
-export default function Workspace() {
+export default function Workspace({ start = 'music' }: { start?: View }) {
   const [data, setData] = useState<LibraryData | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
   const [signedOut, setSignedOut] = useState(false);
@@ -52,7 +75,12 @@ export default function Workspace() {
   const inStudio = !!data && !signedOut && notice !== 'reset';
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [view, setView] = useState<View>('music');
+  const [view, setView] = useState<View>(start);
+  /** On the way to the orbit after pressing the logo. */
+  const [arriving, setArriving] = useState(false);
+  const scene = useRef<Scene | null>(null);
+  // Set when a visitor in the orbit chooses to sign up or log in.
+  const [entry, setEntry] = useState<'signup' | 'login' | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [trackId, setTrackId] = useState<string | null>(null);
   const [drawerTrackId, setDrawerTrackId] = useState<string | null>(null);
@@ -61,6 +89,10 @@ export default function Workspace() {
     files?: File[];
     projectId?: string | null;
     folderId?: string | null;
+    /** Puts the new songs in this group too. */
+    groupId?: string;
+    /** Offers the new songs to the public orbit afterwards. */
+    forOrbit?: boolean;
   } | null>(null);
   const [projectModal, setProjectModal] = useState<{ projectId?: string | null; defaultFolderId?: string | null } | null>(null);
   const [shareModal, setShareModal] = useState<{ targetType: 'project' | 'track'; targetId: string } | null>(null);
@@ -70,6 +102,15 @@ export default function Workspace() {
   const [playerOpen, setPlayerOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [dragOverlay, setDragOverlay] = useState(false);
+  const [groupDialog, setGroupDialog] = useState<'new' | 'manage' | 'leave' | 'add' | null>(null);
+  const [joinToken, setJoinToken] = useState<string | null>(null);
+  const [joinPeek, setJoinPeek] = useState<groupsApi.GroupPeek | null>(null);
+  const [orbitAdd, setOrbitAdd] = useState<{ picked: string[] } | null>(null);
+  const [orbitDownload, setOrbitDownload] = useState(false);
+  const [reporting, setReporting] = useState<GroupSong | null>(null);
+  const [reportsOpen, setReportsOpen] = useState(false);
+  const [visiting, setVisiting] = useState(false);
+  const [goTo, setGoTo] = useState<{ id: string; n: number } | null>(null);
 
   const notify = useCallback((message: string, tone: ToastTone = 'default') => {
     const id = Math.random().toString(36).slice(2);
@@ -95,9 +136,16 @@ export default function Workspace() {
   }, []);
 
   useEffect(() => {
-    const arrived = new URLSearchParams(window.location.search).get('account');
+    const search = new URLSearchParams(window.location.search);
+    const arrived = search.get('account'), join = search.get('join');
     if (arrived === 'reset' || arrived === 'link') setNotice(arrived);
-    if (arrived) window.history.replaceState(null, '', '/');
+    if (arrived || (join && groupsApi.GROUPS_ON)) window.history.replaceState(null, '', '/');
+    if (groupsApi.GROUPS_ON) try {
+      if (join) localStorage.setItem(JOIN_KEY, join);
+      setJoinToken(join ?? localStorage.getItem(JOIN_KEY));
+    } catch {
+      setJoinToken(join);
+    }
     void load();
   }, [load]);
 
@@ -115,8 +163,30 @@ export default function Workspace() {
     return () => window.clearTimeout(id);
   }, [inStudio]);
 
-  const tracks = useMemo(() => data?.tracks ?? [], [data]);
+  const me = account?.id ?? '';
+  const demo = !!account?.demo;
+  const groups = useGroups(groupsApi.GROUPS_ON && inStudio && !demo, me, () => {
+    notify('That group is gone, or you’re no longer in it.', 'error');
+    setView('groups');
+    setGroupDialog(null);
+    groups.close();
+    void groups.refreshList();
+  });
+  const inOrbit = view === 'orbit' && !loading && (inStudio || (signedOut && !entry && !notice));
+  const orbit = useOrbit(inOrbit);
+  // The player also knows the songs of the orbit and of any group you opened, so they keep playing wherever you go.
+  const tracks = useMemo(() => {
+    const own = data?.tracks ?? [], ids = new Set(own.map((t) => t.id));
+    return [...own, ...[...orbit.tracks, ...groups.tracks].filter((t) => !ids.has(t.id) && ids.add(t.id))];
+  }, [data, orbit.tracks, groups.tracks]);
   const player = useAudioPlayer(tracks);
+  usePlayCount(player, orbit);
+  // The orbit has its own address, for sharing and reloading. Nothing else does.
+  useEffect(() => {
+    if (loading) return;
+    const wanted = view === 'orbit' ? '/orbit' : '/';
+    if (window.location.pathname !== wanted) window.history.replaceState(null, '', wanted);
+  }, [view, loading]);
 
   const runAction = useCallback(
     async (action: string, payload: Record<string, unknown> = {}, successMessage?: string): Promise<LibraryData | null> => {
@@ -133,21 +203,27 @@ export default function Workspace() {
     [notify],
   );
 
+  const { refreshList, close: closeGroup, open: openGroupById, refresh: refreshGroup } = groups;
   const navigate = useCallback((next: View) => {
     setView(next);
+    setVisiting(false);
+    setGoTo(null);
+    closeGroup();
+    if (next === 'groups') void refreshList();
     setProjectId(null);
     setTrackId(null);
     window.scrollTo({ top: 0 });
-  }, []);
+  }, [closeGroup, refreshList]);
 
   const openProject = useCallback((id: string) => {
+    closeGroup();
     setView('project');
     setProjectId(id);
     setTrackId(null);
     setDrawerTrackId(null);
     setPlayerOpen(false);
     window.scrollTo({ top: 0 });
-  }, []);
+  }, [closeGroup]);
 
   // Clicking a track opens its own page (the track menu). Track settings stay one click away
   // behind the three-dot button. Remember where it was opened from, so Back returns there.
@@ -156,20 +232,58 @@ export default function Workspace() {
   const [trackFrom, setTrackFrom] = useState<{ view: View; projectId: string | null }>({ view: 'music', projectId: null });
   const openTrack = useCallback((id: string) => {
     const from = navRef.current;
-    if (from.view !== 'track') setTrackFrom({ view: from.view, projectId: from.projectId });
+    if (from.view !== 'track') setTrackFrom({ view: from.view === 'group' ? 'groups' : from.view, projectId: from.projectId });
+    closeGroup();
     setView('track');
     setTrackId(id);
     setProjectId(null);
     setDrawerTrackId(null);
     setPlayerOpen(false);
     window.scrollTo({ top: 0 });
-  }, []);
+  }, [closeGroup]);
 
   // Back from a track: return to where it was opened (a project, your music, shared links).
   const backFromTrack = useCallback(() => {
     if (trackFrom.view === 'project' && trackFrom.projectId) openProject(trackFrom.projectId);
     else navigate(trackFrom.view);
   }, [trackFrom, navigate, openProject]);
+
+  const enterGroup = useCallback((id: string, songId?: string) => {
+    setView('group');
+    setProjectId(null);
+    setTrackId(null);
+    setGoTo(songId ? { id: songId, n: Date.now() } : null);
+    openGroupById(id).catch((err) => {
+      notify(errorMessage(err), 'error');
+      navigate('groups');
+    });
+  }, [openGroupById, navigate, notify]);
+
+  // Someone followed an invite link. Ask before joining.
+  const dropInvite = useCallback(() => {
+    setJoinToken(null);
+    setJoinPeek(null);
+    try {
+      localStorage.removeItem(JOIN_KEY);
+    } catch {
+      // Storage may be off.
+    }
+  }, []);
+  useEffect(() => {
+    if (!inStudio || demo || !joinToken) return;
+    groupsApi.peekLink(joinToken).then((peek) => {
+      if (peek && !peek.joined) return setJoinPeek(peek);
+      dropInvite();
+      if (peek) enterGroup(peek.id);
+      else notify('That invite link no longer works. Ask for a new one.', 'error');
+    }).catch((err) => notify(errorMessage(err), 'error'));
+  }, [inStudio, demo, joinToken, dropInvite, enterGroup, notify]);
+
+  const addToGroup = useCallback(async (groupId: string, trackIds: string[]) => {
+    const added = await groupsApi.addGroupSongs(groupId, trackIds);
+    await refreshGroup(groupId);
+    notify(added === 1 ? 'A new disc joined the group' : `${added} new discs joined the group`, 'success');
+  }, [refreshGroup, notify]);
 
   const openTrackSettings = useCallback((id: string) => {
     setDrawerTrackId(id);
@@ -432,6 +546,8 @@ export default function Workspace() {
         key: Date.now(),
         files,
         projectId: view === 'project' ? projectId : null,
+        groupId: groups.openId ?? undefined,
+        forOrbit: view === 'orbit',
       });
     };
 
@@ -445,7 +561,110 @@ export default function Workspace() {
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
     };
-  }, [view, projectId, inStudio]);
+  }, [view, projectId, inStudio, groups.openId]);
+
+  const { drop: dropFromOrbit, refresh: refreshOrbit, add: showInOrbit } = orbit;
+  const removeFromOrbit = (song: GroupSong) => {
+    const own = song.memberId === me;
+    setConfirm({
+      title: own ? `Take “${song.title}” out of the orbit?` : `Take down “${song.title}”?`,
+      message: own ? 'Nobody else can play it there any more. It stays in your music, and you can add it again later.' : 'It leaves the orbit for everyone and can’t be added again. You can put it back from Reports.',
+      confirmLabel: own ? 'Take it out' : 'Take it down',
+      tone: 'danger',
+      action: async () => {
+        await orbitApi.removeSong(song.id);
+        dropFromOrbit(song.id);
+        await refreshOrbit();
+      },
+    });
+  };
+  const goToOrbit = () => {
+    if (view === 'orbit') return;
+    if (!orbit.group) void refreshOrbit();
+    void arrive({
+      docked: !!player.currentTrack,
+      swap: () => {
+        scene.current = null;
+        setArriving(true);
+        navigate('orbit');
+      },
+      scene: () => scene.current,
+      done: () => setArriving(false),
+    });
+  };
+  /** The orbit fills the window, with or without an account. */
+  const orbitNode = inOrbit && orbit.group && (
+    <OrbitSpace
+      group={orbit.group}
+      total={orbit.total}
+      me={me || null}
+      admin={orbit.admin}
+      reports={orbit.reports}
+      player={player}
+      goTo={goTo}
+      docked={!visiting && !!player.currentTrack}
+      onVisiting={setVisiting}
+      onScene={(made) => { scene.current = made; }}
+      onSearch={orbitApi.searchOrbit}
+      onOpen={(song, from) => {
+        if (from) showInOrbit({ songs: [song], people: from.people });
+        setGoTo({ id: song.id, n: Date.now() });
+      }}
+      onAdd={() => {
+        if (!inStudio) setEntry('signup');
+        else if (demo) notify('Log in to a real account to add songs.');
+        else {
+          setOrbitDownload(false);
+          setOrbitAdd({ picked: [] });
+        }
+      }}
+      onReport={setReporting}
+      onReports={() => setReportsOpen(true)}
+      onRemove={removeFromOrbit}
+      onDownload={(song, allowed) => {
+        orbitApi.setDownload(song.id, allowed).then(refreshOrbit).catch((err) => notify(errorMessage(err), 'error'));
+      }}
+      tabs={inStudio ? <PageTabs view={view} trashCount={data.tracks.filter((t) => t.deletedAt).length} inviteCount={groups.list?.invites.length ?? 0} onNavigate={navigate} /> : (
+        <nav className="rt-tabs" aria-label="Account">
+          <button type="button" onClick={() => setEntry('signup')}>Sign Up</button>
+          <button type="button" onClick={() => setEntry('login')}>Log In</button>
+        </nav>
+      )}
+    />
+  );
+  const reportModal = reporting && (
+    <ReportSongModal
+      song={reporting}
+      onClose={() => setReporting(null)}
+      onSent={() => {
+        setReporting(null);
+        notify('Thanks. We’ll take a look.', 'success');
+      }}
+    />
+  );
+  const audioNode = <audio ref={player.audioRef} preload="metadata" className="app-audio" />;
+  const orbitWait = (
+    <div className="orbit-wait" role="status">
+      {orbit.problem ? <><p>{orbit.problem}</p><button type="button" className="btn" onClick={() => void refreshOrbit()}><RefreshCw size={14} /> Try Again</button></> : <LogoSpinner />}
+    </div>
+  );
+  const toastNode = (
+    <div className="toast-stack" aria-live="polite">
+      {toasts.map((toast) => (
+        <div key={toast.id} className={cn('toast', `toast-${toast.tone}`)}>
+          <i className="toast-dot" />
+          <span>{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToasts((prev) => prev.filter((t) => t.id !== toast.id))}
+            aria-label="Dismiss notification"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
 
   if (loading) {
     return (
@@ -455,13 +674,45 @@ export default function Workspace() {
     );
   }
 
+  // Looking around without an account.
+  if (signedOut && inOrbit) {
+    return (
+      <div className="app-shell">
+        {orbitNode || <><PageSky /><div className="orbit-visitor"><Logo onClick={() => navigate('music')} label="Back to the start" />{orbitWait}</div></>}
+        {orbitNode && !visiting && (
+          <Player
+            player={player}
+            projects={[]}
+            expanded={false}
+            onExpandedChange={() => undefined}
+            onOpenTrack={() => undefined}
+            onOpenSettings={() => undefined}
+            onOpenProject={() => undefined}
+            onShareTrack={() => undefined}
+            onOpenDisc={() => player.currentId && setGoTo({ id: player.currentId, n: Date.now() })}
+          />
+        )}
+        {audioNode}
+        {reportModal}
+        {toastNode}
+      </div>
+    );
+  }
+
   if (signedOut || (data && notice === 'reset')) {
     return (
       <Onboarding
         notice={notice}
+        invited={!!joinToken}
+        start={entry ?? undefined}
+        onLook={() => {
+          setEntry(null);
+          navigate('orbit');
+        }}
         onEnter={async () => {
           setNotice(null);
           await load();
+          setEntry(null);
         }}
       />
     );
@@ -489,9 +740,36 @@ export default function Workspace() {
     ? activeProjects.find((p) => p.id === activeTrack.projectId) ?? null
     : null;
   // Where the track page's back button leads, and what it says.
-  const backLabels: Partial<Record<View, string>> = { shares: 'Shared Links', trash: 'Trash', project: activeTrackProject?.title };
+  const backLabels: Partial<Record<View, string>> = { shares: 'Shared Links', trash: 'Trash', orbit: 'Orbit', project: activeTrackProject?.title, groups: 'Groups' };
   const trackBackLabel = backLabels[trackFrom.view] ?? 'My Music';
   const drawerTrack = drawerTrackId ? data.tracks.find((t) => t.id === drawerTrackId && !t.deletedAt) ?? null : null;
+
+  const trashCount = data.tracks.filter((t) => t.deletedAt).length;
+  const inviteCount = groups.list?.invites.length ?? 0;
+  const group = view === 'group' ? groups.group : null;
+  // A song that is only in a group has no page of its own, so opening it goes to its planet.
+  const playingId = player.currentId;
+  const ownsPlaying = data.tracks.some((t) => t.id === playingId);
+  const playingIn = group?.songs.some((s) => s.id === playingId) ? group.id
+    : ownsPlaying ? null
+      : Object.values(groups.seen).find((g) => g.songs.some((s) => s.id === playingId))?.id ?? null;
+  const showDock = !((group || orbitNode) && visiting);
+  const inSky = !ownsPlaying && !playingIn && !!orbit.group?.songs.some((s) => s.id === playingId);
+  const toDisc = inSky || (orbitNode && orbit.group?.songs.some((s) => s.id === playingId));
+
+  const removeSong = (song: GroupSong) => {
+    if (!group) return;
+    setConfirm({
+      title: `Remove “${song.title}” from ${group.name}?`,
+      message: song.memberId === me ? 'Its disc leaves the group. The song stays in your music.' : 'Its disc leaves the group. The song stays in the library of whoever added it.',
+      confirmLabel: 'Remove song',
+      tone: 'danger',
+      action: async () => {
+        await groupsApi.removeGroupSong(group.id, song.id);
+        await groups.refresh(group.id);
+      },
+    });
+  };
 
   let viewNode: React.ReactNode;
   if (view === 'project' && activeProject) {
@@ -535,6 +813,34 @@ export default function Workspace() {
         onAddTracks={uploadForProject}
       />
     );
+  } else if (view === 'groups' || view === 'group') {
+    viewNode = view === 'group' ? null : (
+      <GroupsView
+        demo={demo}
+        list={groups.list}
+        problem={groups.problem}
+        onOpen={enterGroup}
+        onNew={() => setGroupDialog('new')}
+        onRetry={() => void groups.refreshList()}
+        onAnswer={async (id, join) => {
+          try {
+            await groupsApi.answerInvite(id, join);
+            await groups.refreshList();
+            if (join) enterGroup(id);
+          } catch (err) {
+            notify(errorMessage(err), 'error');
+          }
+        }}
+        onTakeBack={(id, name) => {
+          groupsApi.leaveGroup(id, true).then(() => {
+            notify(`Your songs are out of ${name}`, 'success');
+            return groups.refreshList();
+          }).catch((err) => notify(errorMessage(err), 'error'));
+        }}
+      />
+    );
+  } else if (view === 'orbit') {
+    viewNode = orbitWait;
   } else if (view === 'shares') {
     viewNode = (
       <SharesView
@@ -577,21 +883,43 @@ export default function Workspace() {
 
   return (
     <div className="app-shell">
-      <PageSky look={account?.look} />
-      <div className="app-main">
+      {orbitNode}
+      {!group && (!orbitNode || arriving) && <PageSky />}
+      {group && (
+        <GroupSpace
+          key={group.id}
+          group={group}
+          me={me}
+          player={player}
+          goTo={goTo}
+          docked={!visiting && !!player.currentTrack}
+          onVisiting={setVisiting}
+          onHome={() => navigate('music')}
+          onAdd={() => setGroupDialog('add')}
+          canRemove={(song) => group.mine || song.memberId === me}
+          onRemove={removeSong}
+          tabs={<PageTabs view={view} trashCount={trashCount} inviteCount={inviteCount} onNavigate={navigate} />}
+          tools={group.mine
+            ? <button type="button" className="btn btn-sm" onClick={() => setGroupDialog('manage')}>Invite and Manage</button>
+            : <button type="button" className="btn btn-sm" onClick={() => setGroupDialog('leave')}>Leave Group</button>}
+        />
+      )}
+      {!group && !orbitNode && <div className="app-main">
         <PortalNav
           view={view}
-          trashCount={data.tracks.filter((t) => t.deletedAt).length}
+          trashCount={trashCount}
+          inviteCount={inviteCount}
           onNavigate={navigate}
+          onOrbit={goToOrbit}
           onEditProfile={openProfile}
           onLogOut={onLogOut}
         />
         <main className="app-content">
-          <div className="view-stage" key={`${view}-${projectId ?? trackId ?? ''}`}>{viewNode}</div>
+          <div className="view-stage" key={`${view}-${projectId ?? trackId ?? ''}`}>{viewNode ?? <div className="groups-wait" role="status" aria-label="Opening the group"><LogoSpinner /></div>}</div>
         </main>
-      </div>
+      </div>}
 
-      {inStudio && <Player
+      {inStudio && showDock && <Player
         player={player}
         projects={activeProjects}
         expanded={playerOpen}
@@ -600,8 +928,12 @@ export default function Workspace() {
         onOpenSettings={openTrackSettings}
         onOpenProject={openProject}
         onShareTrack={shareTrack}
+        onOpenDisc={toDisc && playingId ? () => {
+          if (!orbitNode) navigate('orbit');
+          setGoTo({ id: playingId, n: Date.now() });
+        } : playingIn && playingId ? () => (group?.id === playingIn ? setGoTo({ id: playingId, n: Date.now() }) : enterGroup(playingIn, playingId)) : undefined}
       />}
-      <audio ref={player.audioRef} preload="metadata" className="app-audio" />
+      {audioNode}
 
       {drawerTrack && (
         <TrackDrawer
@@ -630,9 +962,18 @@ export default function Workspace() {
           folderId={uploadModal.folderId}
           onClose={() => setUploadModal(null)}
           onComplete={(next, message) => {
+            const known = new Set(data.tracks.map((t) => t.id));
+            const { groupId, forOrbit } = uploadModal;
+            const added = next.tracks.filter((t) => !known.has(t.id)).map((t) => t.id);
             setData(next);
-            notify(message, 'success');
             setUploadModal(null);
+            if (!groupId) {
+              notify(message, 'success');
+              // Being public is its own choice, so ask before the new songs join the orbit.
+              if (forOrbit && added.length) setOrbitAdd({ picked: added });
+              return;
+            }
+            addToGroup(groupId, added).catch((err) => notify(errorMessage(err), 'error'));
           }}
         />
       )}
@@ -667,6 +1008,138 @@ export default function Workspace() {
             setShareModal(null);
             requestDeleteShare(share);
           }}
+        />
+      )}
+
+      {orbitAdd && orbit.group && (
+        <GroupModals.Add
+          key={orbitAdd.picked.join()}
+          data={data}
+          group={orbit.group}
+          picked={orbitAdd.picked}
+          title="Add music to the orbit"
+          note={<p><b>This makes the songs you pick public.</b> Anyone can find and play them, even without an account. If you add a new version later, the orbit plays that one. Your notes, older versions and the rest of your music stay private, and you can take a song out anytime.</p>}
+          onClose={() => setOrbitAdd(null)}
+          onAdd={async (ids) => {
+            const added = await orbitApi.addOrbitSongs(data.tracks.filter((t) => ids.includes(t.id)), orbitDownload);
+            await refreshOrbit();
+            setOrbitAdd(null);
+            notify(added === 1 ? 'Your song is in the orbit' : `${added} songs are in the orbit`, 'success');
+          }}
+          onUpload={() => {
+            setOrbitAdd(null);
+            setUploadModal({ key: Date.now(), forOrbit: true });
+          }}
+        >
+          <label className="orbit-allow"><input type="checkbox" checked={orbitDownload} onChange={(e) => setOrbitDownload(e.target.checked)} /> Let people download these songs</label>
+        </GroupModals.Add>
+      )}
+      {reportModal}
+      {reportsOpen && orbit.admin && (
+        <ReportsModal
+          onClose={() => setReportsOpen(false)}
+          onChanged={() => void refreshOrbit()}
+          onOpen={(id) => {
+            setReportsOpen(false);
+            setGoTo({ id, n: Date.now() });
+          }}
+        />
+      )}
+
+      {groupDialog === 'new' && (
+        <GroupModals.New
+          onClose={() => setGroupDialog(null)}
+          onCreate={async (name) => {
+            const id = await groupsApi.createGroup(name);
+            setGroupDialog(null);
+            void groups.refreshList();
+            enterGroup(id);
+          }}
+        />
+      )}
+      {joinPeek && joinToken && (
+        <GroupModals.Join
+          peek={joinPeek}
+          onClose={dropInvite}
+          onJoin={async () => {
+            const id = await groupsApi.joinByLink(joinToken);
+            dropInvite();
+            void groups.refreshList();
+            enterGroup(id);
+          }}
+        />
+      )}
+      {group && groupDialog === 'add' && (
+        <GroupModals.Add
+          data={data}
+          group={group}
+          onClose={() => setGroupDialog(null)}
+          onAdd={async (ids) => {
+            await addToGroup(group.id, ids);
+            setGroupDialog(null);
+          }}
+          onUpload={() => {
+            setGroupDialog(null);
+            setUploadModal({ key: Date.now(), groupId: group.id });
+          }}
+        />
+      )}
+      {group && groupDialog === 'leave' && (
+        <GroupModals.Leave
+          group={group}
+          songs={group.songs.filter((s) => s.memberId === me).length}
+          onClose={() => setGroupDialog(null)}
+          onLeave={async (takeSongs) => {
+            await groupsApi.leaveGroup(group.id, takeSongs);
+            setGroupDialog(null);
+            navigate('groups');
+            groups.forget(group.id);
+            notify(`You left ${group.name}`, 'success');
+          }}
+        />
+      )}
+      {group?.mine && groupDialog === 'manage' && (
+        <GroupModals.Manage
+          group={group}
+          me={me}
+          onClose={() => setGroupDialog(null)}
+          onRename={async (name) => {
+            await groupsApi.renameGroup(group.id, name);
+            await groups.refresh(group.id);
+          }}
+          onInvite={async (handle) => {
+            await groupsApi.inviteToGroup(group.id, handle);
+            await groups.refresh(group.id);
+            notify('Invited. They’ll see it in their Groups tab.', 'success');
+          }}
+          onCopyLink={() => void copyText(`${window.location.origin}/join/${group.token}`, 'Invite link copied')}
+          onNewLink={async () => {
+            await groupsApi.resetLink(group.id);
+            await groups.refresh(group.id);
+            notify('The old link no longer works', 'success');
+          }}
+          onRemovePerson={(person, member) => setConfirm({
+            title: member ? `Remove ${person.name}?` : `Cancel the invite for ${person.name}?`,
+            message: member ? 'They won’t see the group any more, and their songs leave with them. The invite link changes too, so they can’t use the old one.' : 'They won’t be able to join from it.',
+            confirmLabel: member ? 'Remove' : 'Cancel invite',
+            tone: 'danger',
+            action: async () => {
+              await groupsApi.removeMember(group.id, person.id);
+              await groups.refresh(group.id);
+            },
+          })}
+          onDelete={() => setConfirm({
+            title: `Delete ${group.name}?`,
+            message: 'The group is gone for everyone and can’t be brought back. Everyone keeps their own songs.',
+            confirmLabel: 'Delete group',
+            tone: 'danger',
+            action: async () => {
+              await groupsApi.deleteGroup(group.id);
+              setGroupDialog(null);
+              navigate('groups');
+              groups.forget(group.id);
+            },
+          })}
         />
       )}
 
@@ -718,21 +1191,7 @@ export default function Workspace() {
         </div>
       )}
 
-      <div className="toast-stack" aria-live="polite">
-        {toasts.map((toast) => (
-          <div key={toast.id} className={cn('toast', `toast-${toast.tone}`)}>
-            <i className="toast-dot" />
-            <span>{toast.message}</span>
-            <button
-              type="button"
-              onClick={() => setToasts((prev) => prev.filter((t) => t.id !== toast.id))}
-              aria-label="Dismiss notification"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        ))}
-      </div>
+      {toastNode}
     </div>
   );
 }

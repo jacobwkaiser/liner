@@ -1,6 +1,6 @@
 /**
- * The sky behind every page. An account can have its own colours and stars, picked in the full
- * version of orbit. This version shows them but never changes them.
+ * The sky behind every page, the same for everyone. Accounts may have picked another one in the full
+ * version of orbit; that is left alone but not shown here, since this version has nowhere to change it.
  */
 
 type Rgb = [number, number, number];
@@ -33,9 +33,10 @@ export const NEBULA_TONES: Record<string, Rgb[]> = {
   nova: [[255, 110, 190], [60, 200, 255], [255, 225, 110], [150, 60, 255], [255, 140, 80]],
 };
 
+/** Pink, blue, gold, violet and orange clouds, chosen by Brady. The orbit uses the same colors. */
 export const DEFAULT_SKY: SkySettings = {
   background: '#04050b',
-  nebulaTone: 'dream',
+  nebulaTone: 'nova',
   nebulaOpacity: 1,
   nebulaSpeed: 1,
   starDensity: 1,
@@ -47,29 +48,3 @@ export const DEFAULT_SKY: SkySettings = {
   vignette: 1,
   parallax: 1,
 };
-
-const record = (value: unknown) => (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
-
-/** The sky from an account's saved look. Anything missing or odd falls back to the usual sky. */
-export function readSky(look: unknown): SkySettings {
-  const saved = record(record(look).sky);
-  const num = (value: unknown, min: number, max: number, fallback: number) =>
-    typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
-  const hex = (value: unknown, fallback: string) =>
-    typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : fallback;
-  const d = DEFAULT_SKY;
-  return {
-    background: hex(saved.background, d.background),
-    nebulaTone: typeof saved.nebulaTone === 'string' && Object.hasOwn(NEBULA_TONES, saved.nebulaTone) ? saved.nebulaTone : d.nebulaTone,
-    nebulaOpacity: num(saved.nebulaOpacity, 0, 1.5, d.nebulaOpacity),
-    nebulaSpeed: num(saved.nebulaSpeed, 0.2, 3, d.nebulaSpeed),
-    starDensity: num(saved.starDensity, 0.2, 2, d.starDensity),
-    starBrightness: num(saved.starBrightness, 0.3, 1.8, d.starBrightness),
-    starTint: hex(saved.starTint, d.starTint),
-    twinkle: num(saved.twinkle, 0, 1.5, d.twinkle),
-    shooting: num(saved.shooting, 0, 1, d.shooting),
-    grain: num(saved.grain, 0, 1.8, d.grain),
-    vignette: num(saved.vignette, 0, 1.5, d.vignette),
-    parallax: num(record(record(look).motion).parallax, 0, 2, d.parallax),
-  };
-}

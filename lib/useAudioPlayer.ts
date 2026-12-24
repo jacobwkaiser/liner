@@ -114,8 +114,12 @@ export function useAudioPlayer(tracks: Track[]) {
       return;
     }
     const same = audio.dataset.trackId === currentTrack.id && audio.dataset.audioUrl === currentTrack.audioUrl;
+    // Someone in a group put up a new version of the song you are hearing. Let this one finish.
+    // Group songs come without their older versions, which is how to tell them from your own.
+    if (!same && audio.dataset.trackId === currentTrack.id && !audio.paused && !currentTrack.versions.length) return;
     if (!same) {
       audio.pause();
+      if (!autoplayRef.current) setIsPlaying(false);
       audio.src = currentTrack.audioUrl;
       audio.dataset.trackId = currentTrack.id;
       audio.dataset.audioUrl = currentTrack.audioUrl;

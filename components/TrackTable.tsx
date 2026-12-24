@@ -2,7 +2,7 @@
 
 import { Link2, MoreHorizontal, Pause, Pin, Play, StickyNote } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { cn, formatDuration, formatRelative, pad2 } from '@/lib/format';
+import { artistLine, cn, formatDuration, formatRelative, pad2 } from '@/lib/format';
 import type { Project, SharePublic, Track } from '@/lib/types';
 import { Equalizer } from './Waveform';
 
@@ -123,6 +123,12 @@ export function TrackTable({
                   {track.version > 1 && <span className="version-pill">v{track.version}</span>}
                 </div>
                 <div className="track-sub">
+                  {track.artists?.length ? (
+                    <>
+                      <span className="track-artists">{artistLine(track.artists)}</span>
+                      <span className="dot-sep">·</span>
+                    </>
+                  ) : null}
                   {showProject ? (
                     <>
                       <span className="track-sub-project">{project ? project.title : 'Single'}</span>

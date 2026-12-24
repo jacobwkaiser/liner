@@ -11,10 +11,16 @@ export type TrackVersion = {
   originalFileName?: string;
 };
 
+/** Someone tagged on a song. `handle` is set when they are on orbit. */
+export type Artist = { name: string; handle?: string };
+
 export type Track = {
   id: string;
   title: string;
+  /** The uploader's name when the song was added. Not shown; see `artists`. */
   artist: string;
+  /** Artists tagged on the song. Saved apart from the rest of the track. */
+  artists?: Artist[];
   projectId: string | null;
   folderId: string | null;
   artwork: string;
@@ -124,7 +130,7 @@ export type Account = {
   demo: boolean;
   /** False until the welcome tour has been seen. */
   onboarded: boolean;
-  /** Saved look from the full version of orbit. Only the sky is used here. See lib/sky.ts. */
+  /** Saved look from the full version of orbit. Nothing here uses or changes it. */
   look: unknown;
 };
 

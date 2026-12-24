@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { memo } from 'react';
 import {
+  artistLine,
   cn,
   formatBytes,
   formatDate,
@@ -105,6 +106,7 @@ export const TrackDetail = memo(function TrackDetail({
             ) : null}
           </div>
           <h1>{track.title}</h1>
+          {track.artists?.length ? <p className="song-artists">{artistLine(track.artists)}</p> : null}
           <p className="project-hero-desc">
             {track.notes ? track.notes : 'No studio note yet. Add one in Track settings.'}
           </p>

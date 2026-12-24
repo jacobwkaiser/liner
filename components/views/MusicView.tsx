@@ -2,7 +2,7 @@
 
 import { LayoutGrid, List, Pause, Pin, Play, Plus, Upload } from 'lucide-react';
 import { memo, useEffect, useMemo, useState } from 'react';
-import { cn, formatDuration, pluralize, sumDuration, tracksForProject } from '@/lib/format';
+import { artistLine, cn, formatDuration, pluralize, sumDuration, tracksForProject } from '@/lib/format';
 import type { LibraryData, Project, Track } from '@/lib/types';
 import { TrackTable } from '../TrackTable';
 
@@ -133,12 +133,12 @@ export const MusicView = memo(function MusicView({
     }
     for (const track of tracks) {
       const projectName = track.projectId ? projectNames.get(track.projectId) : undefined;
-      if (q ? !has(track.title, track.notes, track.musicalKey) : projectName) continue;
+      if (q ? !has(track.title, track.notes, track.musicalKey, artistLine(track.artists)) : projectName) continue;
       list.push({
         id: track.id,
         title: track.title,
         artwork: track.artwork,
-        caption: [projectName, formatDuration(track.duration)].filter(Boolean).join(' · '),
+        caption: [artistLine(track.artists), projectName, formatDuration(track.duration)].filter(Boolean).join(' · '),
         pinned: !!track.pinned,
         createdAt: track.createdAt,
         updatedAt: track.updatedAt,
@@ -153,7 +153,7 @@ export const MusicView = memo(function MusicView({
 
   const rows = useMemo(
     () => tracks
-      .filter((t) => !q || [t.title, t.notes, t.musicalKey, projectNames.get(t.projectId ?? '') ?? '']
+      .filter((t) => !q || [t.title, t.notes, t.musicalKey, artistLine(t.artists), projectNames.get(t.projectId ?? '') ?? '']
         .some((part) => part.toLowerCase().includes(q)))
       .sort(compare(sort)),
     [tracks, projectNames, q, sort],
@@ -229,7 +229,7 @@ export const MusicView = memo(function MusicView({
       ) : nothingFound ? (
         <div className="empty-panel">
           <h2>Nothing matches “{query.trim()}”.</h2>
-          <p>Try a title, a project, a musical key or a word from your notes.</p>
+          <p>Try a title, an artist, a project, a musical key or a word from your notes.</p>
           <button type="button" className="btn" onClick={() => setQuery('')}>Clear Search</button>
         </div>
       ) : layout === 'grid' ? (

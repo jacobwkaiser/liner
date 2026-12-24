@@ -13,6 +13,12 @@ export type AccountNotice = 'reset' | 'link' | null;
 
 type Props = {
   notice: AccountNotice;
+  /** True when someone followed an invite to a group. */
+  invited?: boolean;
+  /** Where to begin, when someone chose to sign up or log in elsewhere. */
+  start?: 'signup' | 'login';
+  /** Opens the public orbit without an account. */
+  onLook: () => void;
   /** Called once signed in. Loads the library. */
   onEnter: () => Promise<void>;
 };
@@ -60,8 +66,8 @@ function SubmitButton({ label, busy }: { label: string; busy: boolean }) {
   );
 }
 
-export function Onboarding({ notice, onEnter }: Props) {
-  const [step, setStep] = useState<Step>(notice === 'reset' ? 'reset' : notice === 'link' ? 'login' : 'welcome');
+export function Onboarding({ notice, invited, start, onLook, onEnter }: Props) {
+  const [step, setStep] = useState<Step>(notice === 'reset' ? 'reset' : notice === 'link' || start === 'login' ? 'login' : start === 'signup' ? 0 : 'welcome');
   const [draft, setDraft] = useState<Draft>({ name: '', email: '', handle: '', password: '' });
   const [sent, setSent] = useState<'signup' | 'recovery'>('signup');
   const [busy, setBusy] = useState(false);
@@ -223,8 +229,10 @@ export function Onboarding({ notice, onEnter }: Props) {
               <img src="/brand/orbit-logo-worn-white-reflection-tagline.png" alt="orbit beta: always in rotation." width="1168" height="639" draggable={false} />
             </h1>
             <div className="entry-actions">
+              {invited && <p className="entry-invited">You’ve been invited to a group. Sign up or log in to join it.</p>}
               <button className="entry-button primary" onClick={() => go(0)}>Sign up</button>
               <button className="entry-button" onClick={() => go('login')}>Log in</button>
+              <button className="entry-button" onClick={onLook}>Look around</button>
             </div>
           </div>
         ) : (

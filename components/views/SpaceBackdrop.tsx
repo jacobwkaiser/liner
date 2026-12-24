@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
-import { DEFAULT_SKY, NEBULA_TONES, readSky, type SkySettings } from '@/lib/sky';
+import { useEffect, useRef, type CSSProperties } from 'react';
+import { DEFAULT_SKY, NEBULA_TONES, type SkySettings } from '@/lib/sky';
 
 /** Every sky pixel is this many CSS pixels wide, so the space looks like an old picture. */
 const PIXEL = 2;
@@ -136,7 +136,7 @@ function starTints(hex: string): string[] {
  * The sky, drawn like the backgrounds of old web pages: big square pixels, a
  * nebula in a handful of flat shades, blinking stars, an occasional shooting star, a dark
  * vignette and scan lines. Everything sits behind the covers.
- * Colours and density follow the account's saved sky.
+ * Colours and density come from lib/sky.ts.
  */
 export function SpaceBackdrop({ sky = DEFAULT_SKY }: { sky?: SkySettings } = {}) {
   const nebulaRef = useRef<HTMLCanvasElement>(null);
@@ -351,8 +351,7 @@ export function SpaceBackdrop({ sky = DEFAULT_SKY }: { sky?: SkySettings } = {})
   );
 }
 
-/** The sky behind a whole page. `look` is an account's saved look; without one it is the usual sky. */
-export function PageSky({ look }: { look?: unknown }) {
-  const sky = useMemo(() => readSky(look), [look]);
-  return <div className="page-sky"><SpaceBackdrop sky={sky} /></div>;
+/** The sky behind a whole page. */
+export function PageSky() {
+  return <div className="page-sky"><SpaceBackdrop /></div>;
 }

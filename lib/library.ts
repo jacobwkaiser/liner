@@ -6,7 +6,7 @@ import { libraryChanges, rowsToDb, type CloudRows, type SharePasswords } from '.
 import { hashPassword, readDb, UPLOAD_DIR, writeDb } from './store';
 import { FILE_URL, MUSIC_BUCKET, SUPABASE_URL } from './supabase/config';
 import { currentUser, serverSupabase } from './supabase/server';
-import type { Account, Db, Share } from './types';
+import type { Account, Artist, Db, Share, Track } from './types';
 
 /** The Maya demo is for testing only, so a published site never offers it. */
 export const DEMO_ALLOWED = process.env.NODE_ENV !== 'production';
@@ -17,6 +17,8 @@ export type OpenLibrary = {
   account: Account;
   /** Sets a share password ('' or null removes it). Takes effect on save. */
   setPassword: (share: Share, password: string | null) => void;
+  /** Tags artists on a song. Saves right away. */
+  setArtists: (track: Track, artists: Artist[]) => Promise<void>;
   save: () => Promise<void>;
   /** Deletes stored files that nothing uses any more. */
   removeFiles: (urls: string[]) => Promise<void>;
@@ -42,6 +44,9 @@ export async function openLibrary(): Promise<OpenLibrary> {
       setPassword: (share, password) => {
         share.passwordHash = password ? hashPassword(password) : null;
       },
+      setArtists: async (track, artists) => {
+        track.artists = artists.map((a) => ({ name: a.name }));
+      },
       save: () => writeDb(db),
       removeFiles: async (urls) => {
         // Only uploads made here. The demo's bundled songs and covers stay.
@@ -55,7 +60,7 @@ export async function openLibrary(): Promise<OpenLibrary> {
   const supabase = await serverSupabase();
   const user = await currentUser(supabase);
   if (!user) throw new LibraryError('Log in to open your orbit.', 401);
-  const { data, error } = await supabase.rpc('load_library');
+  const [{ data, error }, tagged] = await Promise.all([supabase.rpc('load_library'), supabase.rpc('load_song_artists')]);
   if (error) {
     console.error('Could not load library:', error);
     throw new LibraryError('Your library could not be loaded. Try again.', 502);
@@ -63,6 +68,9 @@ export async function openLibrary(): Promise<OpenLibrary> {
   const rows = data as CloudRows;
   if (!rows.profile) throw new LibraryError('This account no longer exists. Log in again.', 401);
   const db = rowsToDb(rows, user.email);
+  // Tags are extra. If they cannot be read, the music still opens.
+  if (tagged.error) console.error('Could not load artists:', tagged.error.message);
+  else for (const track of db.tracks) track.artists = (tagged.data as Record<string, Artist[]>)[track.id];
   const before = structuredClone(db);
   const passwords: SharePasswords = new Map();
   return {
@@ -74,6 +82,16 @@ export async function openLibrary(): Promise<OpenLibrary> {
     setPassword: (share, password) => {
       passwords.set(share.id, password || null);
       share.passwordHash = password ? 'set' : null;
+    },
+    setArtists: async (track, artists) => {
+      const result = await supabase.rpc('set_song_artists', { p_track: track.id, p_artists: artists });
+      if (result.error) {
+        // P0001 is a message written for people, like an unknown username.
+        if (result.error.code === 'P0001') throw new LibraryError(result.error.message, 400);
+        console.error('Could not tag artists:', result.error);
+        throw new LibraryError(result.error.code === 'PGRST202' ? 'Tagging artists isn’t switched on yet.' : 'That could not be saved. Try again.', 502);
+      }
+      track.artists = result.data as Artist[];
     },
     save: async () => {
       const kept = new Set(db.shares.map((s) => s.id));
