@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiAction, apiDemo, apiLibrary, apiProfile, errorMessage } from '@/lib/client';
 import { copyToClipboard } from '@/lib/clipboard';
 import { cn } from '@/lib/format';
+import { saveTour } from '@/lib/tour';
 import { browserSupabase } from '@/lib/supabase/browser';
 import * as groupsApi from '@/lib/groups';
 import * as orbitApi from '@/lib/publicOrbit';
@@ -44,6 +45,7 @@ const GroupModals = {
   Manage: dynamic(() => import('./groups/GroupModals').then((m) => m.ManageGroupModal), { ssr: false }),
   Add: dynamic(() => import('./groups/GroupModals').then((m) => m.AddSongsModal), { ssr: false }),
 };
+const Tour = dynamic(() => import('./Tour').then((m) => m.Tour), { ssr: false });
 const TrackDrawer = dynamic(() => import('./TrackDrawer').then((m) => m.TrackDrawer), { ssr: false });
 const ProjectModal = dynamic(() => import('./modals/ProjectModal').then((m) => m.ProjectModal), { ssr: false });
 const ProfileModal = dynamic(() => import('./modals/ProfileModal').then((m) => m.ProfileModal), { ssr: false });
@@ -110,6 +112,7 @@ export default function Workspace({ start = 'music' }: { start?: View }) {
   const [reporting, setReporting] = useState<GroupSong | null>(null);
   const [reportsOpen, setReportsOpen] = useState(false);
   const [visiting, setVisiting] = useState(false);
+  const [tourRun, setTourRun] = useState(0);
   const [goTo, setGoTo] = useState<{ id: string; n: number } | null>(null);
 
   const notify = useCallback((message: string, tone: ToastTone = 'default') => {
@@ -625,9 +628,9 @@ export default function Workspace({ start = 'music' }: { start?: View }) {
         orbitApi.setDownload(song.id, allowed).then(refreshOrbit).catch((err) => notify(errorMessage(err), 'error'));
       }}
       tabs={inStudio ? <PageTabs view={view} trashCount={data.tracks.filter((t) => t.deletedAt).length} inviteCount={groups.list?.invites.length ?? 0} onNavigate={navigate} /> : (
-        <nav className="rt-tabs" aria-label="Account">
-          <button type="button" onClick={() => setEntry('signup')}>Sign Up</button>
-          <button type="button" onClick={() => setEntry('login')}>Log In</button>
+        <nav className="orbit-account" aria-label="Account">
+          <button type="button" className="btn" onClick={() => setEntry('signup')}>Sign Up</button>
+          <button type="button" className="btn" onClick={() => setEntry('login')}>Log In</button>
         </nav>
       )}
     />
@@ -992,6 +995,11 @@ export default function Workspace({ start = 'music' }: { start?: View }) {
         <ProfileModal
           profile={data.user}
           onClose={() => setProfileOpen(false)}
+          onTour={() => {
+            setProfileOpen(false);
+            saveTour(me, 'welcome');
+            setTourRun(tourRun + 1);
+          }}
           onSave={saveProfile}
         />
       )}
@@ -1178,6 +1186,20 @@ export default function Workspace({ start = 'music' }: { start?: View }) {
           </div>
         </Modal>
       )}
+
+      <Tour
+        key={`${me}-${tourRun}`}
+        userId={me}
+        name={data.user.name}
+        facts={{
+          songs: data.tracks.filter((t) => !t.deletedAt).length,
+          playing: player.isPlaying,
+          inOrbit: !!orbitNode && !arriving,
+          orbitSongs: orbit.group?.songs.length ?? 0,
+          visiting,
+          adding: !!orbitAdd || !!uploadModal,
+        }}
+      />
 
       {dragOverlay && (
         <div className="drop-veil" aria-hidden="true">

@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 import { libraryChanges, rowsToDb, type CloudRows, type SharePasswords } from './cloudLibrary';
 import { hashPassword, readDb, UPLOAD_DIR, writeDb } from './store';
 import { FILE_URL, MUSIC_BUCKET, SUPABASE_URL } from './supabase/config';
-import { currentUser, serverSupabase } from './supabase/server';
+import { currentUser, serverSupabase, SignInUnknown } from './supabase/server';
 import type { Account, Artist, Db, Share, Track } from './types';
 
 /** The Maya demo is for testing only, so a published site never offers it. */
@@ -115,6 +115,8 @@ export async function openLibrary(): Promise<OpenLibrary> {
 
 export function libraryErrorResponse(err: unknown) {
   if (err instanceof LibraryError) return NextResponse.json({ error: err.message }, { status: err.status });
+  // Not a 401: that would show the welcome page to someone who is still signed in.
+  if (err instanceof SignInUnknown) return NextResponse.json({ error: 'orbit can’t reach your account right now. You’re still signed in, so try again in a moment.' }, { status: 503 });
   console.error(err);
   return NextResponse.json({ error: 'Something went wrong. Try again.' }, { status: 500 });
 }

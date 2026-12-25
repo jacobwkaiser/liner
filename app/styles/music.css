@@ -1,12 +1,12 @@
 /* Page header and the home grid. Colours and buttons come from retro.css. */
 
-.portal-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.portal-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 30px; margin-bottom: 18px; }
+.portal-top .rt-pipes { margin-left: auto; }
 .portal-top .logo-img { height: 58px; }
-.retro .rt-tabs button[aria-current='page'] { background: var(--rt-bar); color: var(--rt-bar-ink); text-decoration: none; }
 
-/* The grey bar hangs from the tabs. */
+/* A bar of dark blue glass. */
 .music { max-width: 1040px; margin: 0 auto; }
-.music-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; background: var(--rt-bar); }
+.music-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: linear-gradient(#4a76b4, #2b5593 48%, #1c4078 50%, #2f619f); border: 1px solid #7fa8df; border-radius: 12px; }
 .music-bar input { flex: 1 1 200px; }
 .music-bar select { flex: none; }
 .retro .music-bar :is(input, select):not(#_) { width: auto; min-width: 0; height: 32px; }
@@ -43,6 +43,7 @@
 
 @media (max-width: 640px) {
   .portal-top .logo-img { height: 44px; }
+  .portal-top .rt-orbs { order: 3; justify-content: space-around; width: 100%; }
   .music-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 26px; padding: 28px 16px 0 6px; }
   .music-bar input { flex-basis: 100%; }
   .music-bar select { flex: 1; }

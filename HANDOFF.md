@@ -8,7 +8,7 @@ Last updated: Wednesday, December 23, 2026, for the public orbit (branch `group-
 
 `group-orbits` was branched from `music-only` (`091b851`). It first added groups, which Brady then replaced with **one public orbit for the whole app** (December 23, 2026). It also adds tagged artists. Everything in "The version underneath" still applies.
 
-**The database part is live** (applied December 23, 2026, with Brady's yes): `supabase/migrations/20261224000000_public_orbit.sql`, recorded by Supabase as `20261224050249`. It only added tables, functions and one storage rule. Brady's account is the one admin in `private.orbit_admins`. The app itself is not hosted anywhere yet, so for now the orbit is only reachable from a computer running it.
+**The database part is live** (applied December 23, 2026, with Brady's yes): `supabase/migrations/20261224000000_public_orbit.sql`, recorded by Supabase as `20261224050249`. It only added tables, functions and one storage rule. Brady's account is the one admin in `private.orbit_admins`. **The app is live at https://orbit-music-sandy.vercel.app** (December 23, 2026), for Brady and friends.
 
 What Brady decided:
 
@@ -44,7 +44,7 @@ Set `GROUPS_ON` to `true` in `lib/groups.ts` to bring back the Groups tab, group
 What Brady decided on December 23, 2026:
 
 - **Home is a grid.** Each project is one square, and a song outside any project gets its own square. The last square adds music. There is no separate Library page: search, sorting, a grid/list switch and Trash are all on the home page.
-- **The pixel sky, grey buttons and logo stay.** The full version's personal sun, orbits, CDs, stats, Customize and the tour are gone.
+- **The pixel sky and logo stay.** The full version's personal sun, orbits, CDs, stats, Customize and its tour are gone. This version has its own tutorial (below).
 - **Private share links stay.** Social, Discover, star ratings and voice recording are gone.
 
 Do not merge `supabase-backend` in without checking: it would bring the removed parts back.
@@ -142,13 +142,15 @@ npm run typecheck  # npx tsc --noEmit; must stay clean
 
 ### Welcome screen
 
-`components/Onboarding.tsx` and `app/styles/onboarding.css`: the logo with Sign up, Log in and Look around. After signing in you land on the grid. There is no reveal or tour in this version.
+`components/Onboarding.tsx` and `app/styles/onboarding.css`: the logo with Sign up, Log in and Look around. After signing in you land on the grid, or stay in the orbit if you signed up there.
+
+**Tutorial** (Brady, December 25, 2026): `components/Tour.tsx`, `lib/tour.ts` and `app/styles/tour.css`. New accounts get it once. It points at the real buttons and moves on when the thing has happened: add a song, play it, press the logo, fly to a disc, come back, put a song in the orbit. Every step can be skipped, wandering off shows the way back, and it survives a reload. Progress is kept in this browser (`orbit.tour` in localStorage), never in `account.onboarded`. My Profile has "Replay the tutorial".
 
 ### Accounts and Supabase
 
 Supabase project `orbit` (ref `cxveigvxpijiskezymlj`, us-east-2, free plan, in Brady's organization). The database setup is in `supabase/migrations/` and is already applied.
 
-- **Sign-in**: email and password, email confirmation, password reset, log out. `proxy.ts` keeps sessions fresh. `app/auth/callback` handles links in emails.
+- **Sign-in**: email and password, email confirmation, password reset, log out. `proxy.ts` keeps sessions fresh and saves the sign-in again from the server on every visit, so it lasts 400 days (Safari drops one saved by the page after 7). If Supabase can't be reached, `/api/library` answers 503 and the app says to try again; only a real sign-out is a 401. `app/auth/callback` handles links in emails.
 - **Private libraries**: each table has row level security, so the database itself only gives a person their own rows. `lib/library.ts` opens the library of whoever sent the request; actions change it in memory; `lib/cloudLibrary.ts` sends only the changed rows to `save_library`.
 - **Files**: private `music` bucket, one folder per person. The browser uploads straight to it. Songs are stored as `/api/file/<path>`, which checks access and redirects to a link that lasts an hour. 50 MB per file.
 - **Share links**: listeners go through database functions (`open_share`, `record_share_play`, `rate_share_track`). Passwords are hashed with bcrypt in a private table, with a lockout after repeated wrong tries.
@@ -158,7 +160,13 @@ Rules: never add a Supabase secret or service key to this app; it does not need 
 
 Checked so far: privacy rules with pretend users (rolled back), signed-out routes, the whole demo including upload and password links, a production build, and (December 22, 2026) a real signed-in account with two uploaded songs, covers and playback from Supabase. **Not checked yet:** a share link from a real account opened by someone else, and password-reset emails.
 
-Before other people can join:
+### The live site
+
+Vercel project `orbit-music`, free plan (personal use only), in Brady's account. It is **not connected to GitHub**, so pushing changes nothing on the site. Publish from this folder with `npx vercel deploy --prod`, only when Brady asks. The two `NEXT_PUBLIC_` values are saved in Vercel. `vercel.json` sets the framework; without it Vercel guesses wrong. `vercel link` rewrites `.env.local` and `.gitignore`, so check both after running it.
+
+Email confirmation is off in Supabase, so friends can sign up without an email. Password-reset emails still only reach members of the Supabase organization.
+
+Before strangers can join:
 
 1. **Email.** Supabase's built-in email only reaches members of the Supabase organization, a couple per hour. Connect an email service (custom SMTP) in Supabase under Authentication.
 2. **Addresses.** Add the live site address, plus `/auth/callback`, under Authentication, URL Configuration.
@@ -184,10 +192,10 @@ Checked in the demo on December 23, 2026: the grid, search, list view, project a
 
 ## Design rules (decided with the user)
 
-- **Old web, in space** (Brady, December 21, 2026; replaces the earlier Apple-like direction). A 2005 web portal floating in pixel space: worn grey buttons, small Arial, underlined links, navy boxes with a double line and blue or orange title bars, square orange bullets, white-framed thumbnails, dashed rules. Things change at once; avoid soft shadows, blur, rounded corners and long fades.
-- Buttons (Brady, December 21, 2026): glossy worn grey for most; orange for the one main button on a screen (`.btn-primary`, but small `.btn-sm` ones stay grey); blue glass balls (`public/ui/ball.svg`) for round play and pause buttons only. `scripts/worn-buttons.mjs` draws the grey and orange faces.
+- **Old web, in space** (Brady, December 21, 2026; replaces the earlier Apple-like direction). A 2005 web portal floating in pixel space: glossy glass buttons, small Arial, underlined links, navy boxes with a double line and blue or orange title bars, square orange bullets, white-framed thumbnails, dashed rules. Things change at once; avoid soft shadows, blur, rounded corners and long fades.
+- Buttons (Brady, December 25, 2026; replaces the worn grey ones): Frutiger Aero glass pills, pale blue with a sharp line across the middle; pressed or switched on is dark blue glass; orange for the one main button on a screen (`.btn-primary`, but small `.btn-sm` ones stay pale). My Music, Shared Links and Trash are glass balls with a label (`.rt-orbs`, `components/PageTabs.tsx`), orange for the page you are on (`public/ui/ball-hot.svg`). Round play and pause buttons are blue balls (`public/ui/ball.svg`). All of it is plain CSS in `retro.css`.
 - Player (Brady, December 21, 2026): `components/PlayerDock.tsx` shows the full grey bar for 3 seconds when music starts and whenever the mouse is on it. Otherwise it gets `is-compact`: no bar, just cover, title, buttons and waveform. Phones and touch screens always get the full bar.
-- The style lives in `app/styles/retro.css` (boxes, buttons, pages) and `app/styles/space.css` (sky), switched on by `class="retro"` in `app/layout.tsx`. Build new pages from the `.rt-*` classes and `--rt-*` colors. `components/PortalNav.tsx` is the shared logo and tabs. Button faces are `public/ui/worn-*.png`, drawn by `scripts/worn-buttons.mjs`.
+- The style lives in `app/styles/retro.css` (boxes, buttons, pages) and `app/styles/space.css` (sky), switched on by `class="retro"` in `app/layout.tsx`. Build new pages from the `.rt-*` classes and `--rt-*` colors. `components/PortalNav.tsx` is the shared logo and page buttons. `public/ui/worn-*.png`, `hot-a*.png` and `scripts/worn-buttons.mjs` are the old button faces and are no longer used.
 - **The sky is pixel art.** `SpaceBackdrop.tsx` paints it on small canvases stretched with `image-rendering: pixelated`, two screen pixels per dot: a dithered nebula in a few flat shades, blinking stars and scan lines (the old Grain setting). Keep positions on whole pixels, or it blurs. `PageSky` puts the same sky behind ordinary pages.
 - No all-caps labels or `[ bracketed ]` eyebrows in new UI.
 - Only core features should be visible: the grid, upload, projects, player, sharing and the public listen page. Avoid adding extra options and customization; Brady had a lot of it taken out.
@@ -210,7 +218,7 @@ app/
 components/
   Workspace.tsx         the app shell: state, onboarding, modals, player, which view shows
   Onboarding.tsx        welcome, sign-up and login
-  PortalNav.tsx         logo, My Profile, Log Out and the tabs
+  PortalNav.tsx         logo, page buttons, My Profile and Log Out
   views/MusicView.tsx   the home grid: search, sorting, grid or list
   views/ProjectDetail.tsx, TrackDetail.tsx, SharesView.tsx, TrashView.tsx
   views/SpaceBackdrop.tsx  the pixel sky: stars, nebula, scan lines

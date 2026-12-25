@@ -1,0 +1,23 @@
+/* The tutorial: a ring around the button to press, and a small window beside it. Never blocks a click. */
+.tour { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.tour-dim { position: absolute; inset: 0; background: rgb(3 6 18 / 62%); }
+.tour-ring { position: absolute; border: 2px solid #ffc061; border-radius: 26px; }
+.tour-ring.is-dim { box-shadow: 0 0 0 200vmax rgb(3 6 18 / 62%); }
+.tour-ring::after { content: ''; position: absolute; inset: -2px; border: 2px solid #ffc061; border-radius: inherit; animation: tour-ping 1.6s cubic-bezier(.2, .6, .3, 1) infinite; }
+@keyframes tour-ping { from { opacity: .9; transform: scale(1); } 70%, to { opacity: 0; transform: scale(1.18, 1.35); } }
+
+.tour-card { position: absolute; width: min(320px, calc(100vw - 24px)); padding: 14px 16px; color: #10294f; background: linear-gradient(#fff, #e6f0fb 48%, #cfe0f4 50%, #edf6ff); border: 1px solid #4d72a6; border-radius: 14px; box-shadow: inset 0 0 0 1px #fff, 0 6px 18px rgb(0 0 0 / 50%); pointer-events: auto; animation: tour-in 180ms cubic-bezier(.2, .8, .3, 1); }
+@keyframes tour-in { from { opacity: 0; transform: translateY(6px); } }
+.retro .tour-card h2 { margin: 0 0 4px; color: #0b2f6b; font: bold 17px/1.25 var(--rt-font); overflow-wrap: anywhere; }
+.tour-card p { margin: 0; font-size: 14px; line-height: 1.45; text-wrap: pretty; }
+.tour-row { display: flex; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 12px; }
+.retro .tour-card .rt-link { color: #0a3fae; font-size: 13px; }
+.tour-dots { display: flex; gap: 4px; margin-right: auto; }
+.tour-dots i { width: 9px; height: 9px; background: #a9bfda; border-radius: 50%; }
+.tour-dots .is-done { background: #ee7b08; }
+
+@media (pointer: coarse) { .tour-card .rt-link { min-height: 40px; } .retro .tour-card .btn { padding: 0 18px; } }
+@media (prefers-reduced-motion: reduce) { .tour-ring::after, .tour-card { animation: none; } }
+
+/* The tutorial moves on by itself when something worked, so only messages about problems show over it. */
+body:has(.tour) .toast:not(.toast-error) { display: none; }

@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { apiDemo } from '@/lib/client';
 import { cn } from '@/lib/format';
+import { saveTour } from '@/lib/tour';
 import { browserSupabase } from '@/lib/supabase/browser';
 import { Logo } from './Logo';
 import { SpaceBackdrop } from './views/SpaceBackdrop';
@@ -136,6 +137,7 @@ export function Onboarding({ notice, invited, start, onLook, onEnter }: Props) {
       if (problem) throw problem;
       // Supabase answers this way, without an error, when the email already has an account.
       if (data.user && !data.user.identities?.length) throw { code: 'email_exists' };
+      if (data.user) saveTour(data.user.id, 'welcome');
       if (data.session) {
         await apiDemo(false);
         return onEnter();

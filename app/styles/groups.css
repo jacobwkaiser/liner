@@ -12,7 +12,7 @@
 
 /* The Groups tab: a wall of little suns. */
 .groups .music-bar { justify-content: space-between; }
-.retro .groups .music-bar h1 { margin: 0 4px; color: var(--rt-bar-ink); font: bold 16px/32px var(--rt-font); }
+.retro .groups .music-bar h1 { margin: 0 4px; color: #fff; font: bold 16px/32px var(--rt-font); }
 .groups-wait { display: grid; place-items: center; min-height: 240px; }
 .group-suns { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 26px; margin: 0; padding: 30px 0 0; list-style: none; }
 .group-suns button { display: grid; justify-items: center; gap: 2px; width: 100%; padding: 0 0 8px; text-align: center; cursor: pointer; }

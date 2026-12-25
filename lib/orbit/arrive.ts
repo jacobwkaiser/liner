@@ -3,7 +3,7 @@ import type { Scene } from './scene';
 /** Room the boxes around the orbit take up. The sun sits in the middle of what is left. */
 export function orbitRoom(docked: boolean, side = 254) {
   const small = innerWidth < 760;
-  return { right: small ? 0 : side, top: small ? 96 : 92, bottom: (small ? 104 : 62) + (docked ? 60 : 0) };
+  return { right: small ? 0 : side, top: small ? 118 : 92, bottom: (small ? 104 : 62) + (docked ? 60 : 0) };
 }
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));

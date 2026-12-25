@@ -11,6 +11,8 @@ type ProfileValues = { name: string; handle: string; avatar?: string };
 type ProfileModalProps = {
   profile: Profile;
   onClose: () => void;
+  /** Starts the tutorial again. */
+  onTour: () => void;
   /** Saves the profile. Returns an error message, or null when it is saved. */
   onSave: (values: ProfileValues) => Promise<string | null>;
 };
@@ -18,7 +20,7 @@ type ProfileModalProps = {
 const PHOTO_MAX = 192;
 
 /** Edit your profile: photo, name and handle. */
-export function ProfileModal({ profile, onClose, onSave }: ProfileModalProps) {
+export function ProfileModal({ profile, onClose, onTour, onSave }: ProfileModalProps) {
   const [name, setName] = useState(profile.name);
   const [handle, setHandle] = useState(profile.handle);
   const [busy, setBusy] = useState(false);
@@ -88,7 +90,7 @@ export function ProfileModal({ profile, onClose, onSave }: ProfileModalProps) {
       size="md"
       footer={
         <>
-          <span />
+          <button type="button" className="rt-link" onClick={onTour}>Replay the tutorial</button>
           <div className="modal-foot-actions">
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               Cancel

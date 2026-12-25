@@ -1,6 +1,10 @@
-import { createServerClient } from '@supabase/ssr';
+import { createServerClient, DEFAULT_COOKIE_OPTIONS } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import { SUPABASE_KEY, SUPABASE_URL } from './lib/supabase/config';
+import { inTime, SUPABASE_KEY, SUPABASE_URL } from './lib/supabase/config';
+
+// The app asks for one of these on every visit and after every sign-in.
+const KEEP = ['/api/library', '/api/session'];
+const SIGN_IN = /^sb-.+-auth-token(\.\d+)?$/;
 
 /** Keeps people signed in by refreshing their session before it runs out. */
 export async function proxy(request: NextRequest) {
@@ -19,7 +23,13 @@ export async function proxy(request: NextRequest) {
       },
     },
   });
-  await supabase.auth.getClaims();
+  const claims = (await inTime(supabase.auth.getClaims()))?.data?.claims;
+  // Safari forgets a sign-in saved by the page itself after 7 days away. One saved by the server lasts.
+  if (claims && KEEP.includes(request.nextUrl.pathname)) {
+    for (const { name, value } of request.cookies.getAll()) {
+      if (SIGN_IN.test(name) && value && !response.cookies.get(name)) response.cookies.set(name, value, DEFAULT_COOKIE_OPTIONS);
+    }
+  }
   return response;
 }
 

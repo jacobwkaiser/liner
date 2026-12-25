@@ -9,3 +9,4 @@ data/db.json
 shots/
 .env
 .env*.local
+.vercel

@@ -1,7 +1,7 @@
 /*
-  Old web, in space. The 2005 look for all of orbit: scuffed grey buttons, small Arial, underlined
+  Old web, in space. The 2005 look for all of orbit: glass buttons, small Arial, underlined
   links, grey title bars and dashed rules. Loaded last, and switched on by `retro` on <html>.
-  Button faces are drawn by scripts/worn-buttons.mjs. The sky, suns and covers are left alone.
+  Buttons are glossy glass. The sky, suns and covers are left alone.
 */
 
 html.retro {
@@ -19,8 +19,6 @@ html.retro {
   --rt-blue: linear-gradient(#5aa2ee, #2c70c8 48%, #1f5cb0 50%, #2a6cc4);
   --rt-orange: linear-gradient(#ffb347, #f8901c 48%, #ec7a08 50%, #f58d1a);
   --rt-gold: #ffa632;
-  --rt-tab: #b9c9ea;
-  --rt-tab-link: #0a2fb5;
   --rt-note: #ffecb0;
   --rt-promo: #ffc794;
 }
@@ -112,61 +110,51 @@ html.retro {
 
 /* ---------- Buttons ---------- */
 
+/* Clear glass: shiny on top, a sharp line across the middle, and light coming back up from below. */
 .retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, .back-link, .pd-play, .np-play, .np-ctl, .track-play, .share-track-play, .version-add-btn, .drawer-pin-btn, .share-url-box button) {
-  --face: url('/ui/worn-a.png');
-  --face-down: url('/ui/worn-a-down.png');
-  --glyph: #111;
+  --glass-face: linear-gradient(#fff, #dfebf8 48%, #b4cdea 50%, #e4f2ff);
+  --glass-edge: #4d72a6;
   box-sizing: border-box;
-  color: #111;
-  /* Fills hairline gaps between the slices of the picture at odd zoom levels. */
-  background: linear-gradient(#c4c1ba 0 0) center / calc(100% + 6px) calc(100% + 6px) no-repeat border-box;
-  background-origin: padding-box;
-  border: 6px solid transparent;
-  /* The middle stretches up and down, so the shine always stops halfway. */
-  border-image: var(--face) 12 fill / 6px / 0 repeat stretch;
-  border-radius: 0;
-  box-shadow: none;
+  color: #10294f;
+  background: var(--glass-face);
+  border: 1px solid var(--glass-edge);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 65%), 0 1px 2px rgb(0 0 0 / 55%);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   font-family: var(--rt-font);
   text-decoration: none;
-  transition: opacity var(--t-base) ease;
-}
-
-.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, .back-link, .pd-play, .np-play, .np-ctl, .track-play, .share-track-play, .version-add-btn, .drawer-pin-btn, .share-url-box button):where(:nth-of-type(3n + 2)) {
-  --face: url('/ui/worn-b.png');
-  --face-down: url('/ui/worn-b-down.png');
-}
-
-.retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, .back-link, .pd-play, .np-play, .np-ctl, .track-play, .share-track-play, .version-add-btn, .drawer-pin-btn, .share-url-box button):where(:nth-of-type(3n)) {
-  --face: url('/ui/worn-c.png');
-  --face-down: url('/ui/worn-c-down.png');
 }
 
 .retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, .back-link, .pd-play, .np-play, .np-ctl, .track-play, .share-track-play, .version-add-btn, .drawer-pin-btn, .share-url-box button):hover:not(:disabled) {
-  color: #111;
-  background-color: transparent;
-  box-shadow: none;
-  filter: brightness(1.13);
+  color: #10294f;
+  background: var(--glass-face);
+  filter: brightness(1.06) saturate(1.35);
 }
 
+/* Pressed, or switched on: blue glass. */
 .retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, .back-link, .pd-play, .np-play, .np-ctl, .track-play, .share-track-play, .version-add-btn, .drawer-pin-btn, .share-url-box button):is(:active:not(:disabled), [aria-pressed='true'], .is-on, .is-active) {
-  border-image-source: var(--face-down);
+  --glass-face: linear-gradient(#2a63b4, #1c55a8 48%, #17498f 50%, #4ba6ee);
+  --glass-edge: #0a2c61;
+  color: #fff;
+  box-shadow: inset 0 2px 3px rgb(4 20 54 / 60%);
   filter: none;
 }
 
 .retro :is(.btn, .icon-btn, .entry-button, .entry-back, .entry-field button, .back-link, .pd-play, .np-play, .np-ctl, .track-play, .share-track-play, .version-add-btn, .drawer-pin-btn, .share-url-box button):disabled {
-  color: #6d6b66;
-  opacity: 0.7;
+  opacity: 0.55;
 }
 
-/* The one main button on a screen is orange, like the logo's BETA tag. Small ones stay grey. */
-.retro :is(.btn-primary:not(.btn-sm), .entry-button.primary, .entry-field button.primary) {
-  --face: url('/ui/hot-a.png');
-  --face-down: url('/ui/hot-a-down.png');
-  color: #241200;
-  background-image: linear-gradient(#f0852a 0 0);
+/* The one main button on a screen is orange, like the logo's BETA tag. Small ones stay clear. */
+.retro :is(.btn-primary:not(.btn-sm), .entry-button.primary, .entry-field button.primary):not(#_) {
+  --glass-face: linear-gradient(#ffdc9c, #ffab3a 48%, #f38205 50%, #ffc061);
+  --glass-edge: #974600;
+  color: #2a1300;
   font-weight: bold;
+}
+
+.retro :is(.btn-primary:not(.btn-sm), .entry-button.primary, .entry-field button.primary):not(#_):active:not(:disabled) {
+  --glass-face: linear-gradient(#d86f00, #e67c08 48%, #d56a00 50%, #ffb04a);
 }
 
 /* Play and pause are blue glass balls, like the O in the logo. */
@@ -174,8 +162,8 @@ html.retro {
   color: #fff;
   background: url('/ui/ball.svg') center / 100% 100% no-repeat;
   border: 0;
-  border-image: none;
   border-radius: 50%;
+  box-shadow: none;
 }
 
 .retro :is(.pd-play, .np-play, .track-play, .share-track-play, .tile-play):not(#_):hover:not(:disabled) {
@@ -184,7 +172,6 @@ html.retro {
 }
 
 .retro :is(.pd-play, .np-play, .track-play, .share-track-play, .tile-play):not(#_):active:not(:disabled) {
-  border-image: none;
   filter: brightness(0.82);
 }
 
@@ -197,7 +184,7 @@ html.retro {
 
 .retro .btn {
   height: 32px;
-  padding: 0 12px;
+  padding: 0 16px;
   gap: 7px;
   font-size: 13px;
   font-weight: 400;
@@ -205,8 +192,8 @@ html.retro {
 
 .retro .btn:is(:hover, :active) { transform: none; }
 .retro .btn-primary { font-weight: bold; }
-.retro .btn-lg, .retro .btn-xl { height: 40px; padding: 0 20px; font-size: 16px; }
-.retro .btn-sm { height: 26px; padding: 0 5px; font-size: 12px; }
+.retro .btn-lg, .retro .btn-xl { height: 42px; padding: 0 24px; font-size: 16px; }
+.retro .btn-sm { height: 26px; padding: 0 11px; font-size: 12px; }
 .retro .icon-btn { width: 32px; height: 32px; }
 .retro .icon-btn.sm { width: 28px; height: 28px; }
 .retro .icon-btn.xs { width: 24px; height: 24px; }
@@ -215,34 +202,50 @@ html.retro {
 
 /* ---------- Boxes ---------- */
 
-.retro .rt-tabs button {
-  color: var(--rt-tab-link);
-}
+/* ---------- The page buttons: glass balls, like the one in the logo ---------- */
 
-.retro .rt-tabs button:hover {
-  color: #b32d00;
-}
-
-/* ---------- Tabs ---------- */
-
-.retro .rt-tabs {
+.retro .rt-orbs {
   display: flex;
-  gap: 2px;
+  gap: 6px;
 }
 
-.retro .rt-tabs button {
-  min-height: 28px;
-  padding: 0 16px;
-  background: var(--rt-tab);
-  border-radius: 5px 5px 0 0;
-  font-weight: bold;
-  text-decoration: underline;
+.retro .rt-orbs button {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  min-width: 78px;
+  padding: 0 4px;
+  color: #dfe7f5;
+  font: bold 12px/16px var(--rt-font);
+  white-space: nowrap;
+  text-shadow: 1px 1px 0 #000;
+  cursor: pointer;
 }
 
-.retro .rt-tabs button[aria-selected='true'] {
-  background: var(--rt-bar);
-  color: var(--rt-bar-ink);
-  text-decoration: none;
+.retro .rt-orbs i {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  color: #fff;
+  background: url('/ui/ball.svg') center / 100% 100% no-repeat;
+  border: 0;
+  transition: transform 140ms cubic-bezier(.2, .9, .3, 1.4);
+}
+
+.retro .rt-orbs svg { filter: drop-shadow(0 1px 0 #06205f); }
+.retro .rt-orbs button:active i { transform: scale(.93); }
+.retro .rt-orbs button[aria-current='page'] { color: var(--rt-gold); }
+.retro .rt-orbs button[aria-current='page'] i { background-image: url('/ui/ball-hot.svg'); }
+.retro .rt-orbs button[aria-current='page'] svg { filter: drop-shadow(0 1px 0 #6b2500); }
+
+@media (hover: hover) and (pointer: fine) {
+  .retro .rt-orbs button:hover { color: #fff; }
+  .retro .rt-orbs button:hover i { transform: translateY(-2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .retro .rt-orbs i { transition: none; }
 }
 
 /* ---------- Forms ---------- */
@@ -304,7 +307,6 @@ html.retro {
   .retro .btn,
   .retro .icon-btn { height: 44px; }
   .retro .icon-btn { width: 44px; }
-  .retro .rt-tabs button { min-height: 40px; }
   .retro input:is([type='text'], [type='email'], [type='password'], [type='search']) { height: 40px; font-size: 16px; }
 }
 
@@ -405,8 +407,8 @@ html.retro {
   --lime: #1c49c9;
   --accent: #1c49c9;
   color: #1a1a1a;
-  background: var(--rt-bar);
-  border-top: 2px solid #f3f2ee;
+  background: linear-gradient(#f6f9fd, #d6e0ec 48%, #bccbdd 50%, #dbe6f2);
+  border-top: 1px solid #fff;
   box-shadow: none;
 }
 .retro .player-dock :is(.pd-sub, .pd-time) { color: #4c4b47; font-size: 12px; }
@@ -458,7 +460,7 @@ html.retro {
 .retro :is(.project-share-strip, .empty-panel, .share-summary-strip, .share-card.is-paused, .np-card) { background: var(--rt-box); }
 .retro :is(.drop-veil) { background: var(--bg-deep); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .retro :is(.status-pill.is-live) { color: #7fd0ae; }
-.retro .drawer-pin-btn.drawer-pin-btn { width: auto; height: 28px; padding: 0 6px; font-weight: 400; }
+.retro .drawer-pin-btn.drawer-pin-btn { width: auto; height: 28px; padding: 0 12px; font-weight: 400; }
 /* The player is one bar across the whole window. */
 .retro .player-dock-wrap { left: 0; }
 /* One box per field, not a field inside a box. */
@@ -511,7 +513,7 @@ html.retro {
 .retro :is(.share-tracklist) .section-head { background: var(--rt-orange); }
 .retro .section-head :is(h2, .muted) { margin: 0; color: #fff; font-size: 14px; text-shadow: 1px 1px 0 #123a75; }
 .retro :is(.share-tracklist) .section-head :is(h2, .muted) { color: #241200; text-shadow: none; }
-.retro .section-head .btn { height: 24px; padding: 0 4px; font-size: 12px; }
+.retro .section-head .btn { height: 24px; padding: 0 10px; font-size: 12px; }
 .retro .eyebrow { display: none; }
 
 /* Album cards and rows. */
@@ -541,7 +543,7 @@ html.retro {
 .retro .wave-bar { border-radius: 0; }
 @media (max-width: 640px) {
   .retro .section-head { flex-direction: row; flex-wrap: wrap; justify-content: space-between; text-align: left; }
-  .retro .section-head .btn { height: 32px; padding: 0 6px; }
+  .retro .section-head .btn { height: 32px; padding: 0 12px; }
   .retro .project-hero-cover { width: 100%; max-width: none; }
 }
 
@@ -552,7 +554,7 @@ html.retro {
 @media (max-width: 640px) {
   .retro .public-nav { flex-wrap: wrap; gap: 8px; }
   .retro .public-nav .logo-img { height: 30px; }
-  .retro .public-nav .btn { height: 34px; padding: 0 4px; font-size: 12px; }
+  .retro .public-nav .btn { height: 34px; padding: 0 10px; font-size: 12px; }
 }
 
 /* The banner under a share page and Discover: a navy box, so its pale text can be read. */
